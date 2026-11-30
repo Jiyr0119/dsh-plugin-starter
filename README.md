@@ -58,8 +58,11 @@ dsh plugin --profile web add -w "file:$PWD"
 
 Then open the right sidebar → its guide page → **Plugin Starter**, or type `/starter`.
 
-> The package is `private: true` on purpose: a template should not be published by accident. Remove that flag
-> once you rename it.
+Once published, the same plugin installs from the registry:
+
+```bash
+dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
+```
 
 ## Rename it (the five places that must agree)
 
@@ -88,13 +91,22 @@ Then open the right sidebar → its guide page → **Plugin Starter**, or type `
 8. **Settings live in `Config`**, `.volatile()` fields resolve to live getters — read them at call time
    (`src/host/config.ts`) instead of snapshotting at mount.
 
-## Publishing (when you are ready)
+## Publishing
 
-1. Remove `private: true`, rename the package, bump `version`, update `CHANGELOG`.
-2. `pnpm build && pnpm smoke`.
-3. `touch lib/.npmignore` is **not** needed — `files` in `package.json` decides what ships.
-4. `npm publish --access public` (or set up npm trusted publishing in CI).
-5. For the community list, see the submission section of `docs/checklist.md`.
+The package is already public-ready (`publishConfig.access: public`, `files` decides what ships, `lib/` is
+gitignored and built by `prepublishOnly`). Publishing needs an authenticated npm session:
+
+```bash
+npm login                 # interactive; 2FA accounts need the OTP at publish time
+pnpm test && pnpm typecheck && pnpm build && pnpm smoke
+npm publish --access public
+# or: gh release create v0.1.0 --generate-notes   → .github/workflows/publish.yml (OIDC trusted publishing)
+```
+
+The release workflow publishes from GitHub Actions with **Trusted Publishing** (no `NPM_TOKEN` secret) once the
+repository is registered as a trusted publisher for the package on npmjs.com.
+
+For the community list, see the submission section of `docs/checklist.md`.
 
 ## License
 
