@@ -1,0 +1,66 @@
+name: Compatibility matrix
+
+# The starter pins the platform packages it compiles against: that is what makes it
+# reproducible, and also what makes it blind. This job asks the forward-looking
+# question on a schedule — does the next published DSH line still typecheck, build and
+# pass the suite against the code as committed?
+#
+# It never publishes and never touches the profile. When a leg goes red, the answer is
+# a maintenance commit (or a documented non-goal), not a hotfix in the release flow.
+
+on:
+  schedule:
+    # Daily, off the release hour so a broken tag is not discovered during publishing.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'src/**'
+      - 'test/**'
+      - 'scripts/compat.mjs'
+      - '.github/workflows/compat.yml'
+
+concurrency:
+  group: compat-${{ github.ref }}-${{ matrix.label }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      # One red leg must not hide the others: `next` and `alpha` fail for different
+      # reasons and the report is more useful with both results.
+      fail-fast: false
+      matrix:
+        include:
+          - label: pinned
+            dsh: 0.2.2-rc.5
+          - label: next
+            dsh: next
+          - label: alpha
+            dsh: alpha
+    name: dsh ${{ matrix.label }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Rewrites package.json: the three platform devDependencies to the leg's DSH
+      # version, and cordis to the range that version declares as its peer.
+      - name: Point platform dependencies at the leg
+        run: node scripts/compat.mjs --dsh "${{ matrix.dsh }}"
+
+      # The lockfile still describes the pinned leg; this leg resolves its own tree.
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
+      - run: pnpm smoke

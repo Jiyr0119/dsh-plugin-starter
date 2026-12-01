@@ -40,6 +40,7 @@ locale/{en,zh}.json   Plugin Manager title/description
 icon.svg              exported as ./icon
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  generate a new plugin from this one (full or host-only)
+scripts/compat.mjs    point the platform dependencies at one DSH line
 cordis.patch.yml      composition row
 tsdown.config.ts      host (ESM) + client (CJS closure) build
 ```
@@ -104,6 +105,23 @@ The script above does all five; this table is what it writes, for when you only 
 | `src/client/index.tsx` | locale namespace `NS` |
 
 `test/assembly.test.ts` fails if these drift apart — that is the point.
+
+## Compatibility matrix
+
+The platform packages are pinned to the line this starter was written against (`0.2.2-rc.5`). That is
+what makes a build reproducible, and also what makes it blind. `.github/workflows/compat.yml` re-asks the
+question daily against three legs — `pinned`, `next`, `alpha` — running `typecheck + build + test + smoke`
+on each, so a platform break shows up as a red job instead of a user report.
+
+```bash
+pnpm compat --dsh next --dry-run   # which versions would this leg pin?
+pnpm compat --dsh alpha            # rewrite package.json to that leg
+pnpm compat --reset                # undo
+```
+
+The cordis range is **read from the DSH package's own peer dependency**, not guessed: mixing lines
+(`0.2.3-alpha.3` with `cordis 4.1.0`) fails when the Remote service is constructed, which is exactly the
+breakage the matrix exists to surface.
 
 ## Rules this scaffold already follows
 

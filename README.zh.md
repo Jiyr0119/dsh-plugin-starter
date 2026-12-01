@@ -35,6 +35,7 @@ locale/{en,zh}.json   插件管理的标题/描述
 icon.svg              以 ./icon 导出
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  用本模板生成新插件(全量或 host-only)
+scripts/compat.mjs    把平台依赖切到某条 DSH 版本线
 cordis.patch.yml      组合行
 tsdown.config.ts      Host(ESM)+ Client(CJS 闭包)构建
 ```
@@ -69,7 +70,26 @@ dsh plugin --profile web add -w "file:$PWD"
 dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
 ```
 
+## 从本模板生成新插件
+
+```bash
+# 全量插件(Host + 浏览器)
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin
+
+# host-only:不生成 src/client、不声明 dsh.client、不构建 client
+node scripts/scaffold.mjs ../my-daemon --name @me/my-daemon --host-only
+
+# --verify 会在生成的包内跑 install / test / typecheck / build / smoke
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
+```
+
+生成器会改写所有必须一致的标识字符串,丢掉模板自己的 ROADMAP/CHANGELOG 与来源说明,拒绝非空目标目录;
+`--host-only` 还会删掉浏览器半区,并把构建、Vitest、冒烟配置换成 Host-only 版本。两种形态都由
+`test/scaffold.test.ts` 守着。
+
 ## 改名(必须一起改的五个地方)
+
+上面的脚本会一次改完这五处;这张表是它写了什么,供你只改其中一处时对照。
 
 | 位置 | 改什么 |
 |---|---|
@@ -80,6 +100,21 @@ dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
 | `src/client/index.tsx` | 语言命名空间 `NS` |
 
 一旦这几处漂移,`test/assembly.test.ts` 会失败 —— 这正是它的用途。
+
+## 兼容矩阵
+
+平台包锁定在模板编写时的那条线(`0.2.2-rc.5`)——这带来可复现的构建,也带来盲区。
+`.github/workflows/compat.yml` 每天对三条腿(`pinned` / `next` / `alpha`)各跑一次
+`typecheck + build + test + smoke`,平台破坏性变更会变成一条红色任务,而不是一条用户反馈。
+
+```bash
+pnpm compat --dsh next --dry-run   # 这条腿会钉哪几个版本?
+pnpm compat --dsh alpha            # 把 package.json 切到这条腿
+pnpm compat --reset                # 还原
+```
+
+cordis 版本**从 DSH 包自身的 peer 依赖读取**,不靠猜:混线(`0.2.3-alpha.3` 配 `cordis 4.1.0`)会在
+Remote 服务构造时直接失败——这正是矩阵要暴露的那类问题。
 
 ## 脚手架已经遵守的规则
 

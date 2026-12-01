@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0] - 2026-12-01
+
+### 新增 Added
+
+- **兼容矩阵** — `.github/workflows/compat.yml` 按 `pinned` / `next` / `alpha` 三条腿,每天(以及改动
+  `package.json`、`src/`、`test/`、锁文件时)各跑一次 `typecheck + build + test + smoke`,部署时不依赖人工记忆。
+- **`scripts/compat.mjs`** — 把三条平台 devDependency 切到某条 DSH 版本线。cordis 版本**不靠猜**:
+  从该 DSH 包自身的 `peerDependencies` 读取并同步写入 dev/peer,因此混线会被立刻暴露,而不是在用户机器上。
+  支持 `--dry-run` 与 `--reset`,npm 脚本为 `pnpm compat`。
+
+### 发现 Found
+
+- `0.2.3-alpha.3` 与 `cordis 4.1.0` 混用会让 `TypertRemoteService` 在构造时抛
+  `Cannot read properties of undefined (reading 'reflect')`;按 `0.2.3-alpha.3` 声明的 `~4.2.0-alpha.2`
+  配对后,同一份代码 typecheck / build / 48 个测试 / smoke 全绿——模板对下一条版本线是兼容的。
+
 ## [0.3.0] - 2026-12-01
 
 ### 新增 Added

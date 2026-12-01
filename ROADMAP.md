@@ -18,17 +18,10 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 |---|---|
 | 0.1.0 | 双半区骨架(Host Config + Typert Remote、右侧栏 tab、8 语言)、构建链、26 个测试、冒烟、双语文档 |
 | 0.2.0 | tag 驱动的 npm 发布流水线(OIDC trusted publishing + provenance)、README 双语、装配一致性守卫 |
+| 0.4.0 | 兼容矩阵:`.github/workflows/compat.yml` 按 `pinned / next / alpha` 三条腿自动跑 typecheck+build+test,`scripts/compat.mjs` 从 DSH 包自身的 cordis peer 推导配对 |
 | 0.3.0 | 面板从「输入名字→问好」换成 Host 快照 + 可取消流式探针(keyed slot 的 `inject` 面、会话闭包状态、流式 Remote);插件管理展示元数据(locale + icon);`scripts/scaffold.mjs` 一条命令生成全量或 host-only 包 |
 
 ## 2. 下一步 / Next
-
-### 0.4 — 兼容矩阵 · 规模 S
-
-现在 CI 只测一个 DSH 版本线。
-
-- 在 CI 里对 `0.2.2-rc.5` 与 npm `next` 各跑一次 `typecheck` + `build`(不跑真机);
-- 依据:`engines.dsh` 决定安装兼容性,但类型与产物形状要自己盯;
-- 验收:rc 更新时红/绿能区分"平台破坏性变更"与"本包问题"。
 
 ### 0.4 — 截图与视觉回归 · 规模 M
 
