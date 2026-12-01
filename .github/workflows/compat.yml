@@ -23,10 +23,6 @@ on:
       - 'scripts/compat.mjs'
       - '.github/workflows/compat.yml'
 
-concurrency:
-  group: compat-${{ github.ref }}-${{ matrix.label }}
-  cancel-in-progress: true
-
 jobs:
   matrix:
     runs-on: ubuntu-latest
