@@ -18,6 +18,9 @@
 
 ## [0.3.0] - 2026-12-01
 
+> 未单独发布:npm 上 0.2.0 之后直接是 0.4.0,本节内容随 0.4.0 一起上线。
+> Not published on its own: npm went 0.2.0 → 0.4.0, and these changes ship inside 0.4.0.
+
 ### 新增 Added
 
 - **Host 快照 + 可取消的流式探针** — 面板不再演示「输入名字→问好」:上半部分读一次 Host 进程快照
