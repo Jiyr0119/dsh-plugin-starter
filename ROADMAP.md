@@ -18,25 +18,9 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 |---|---|
 | 0.1.0 | 双半区骨架(Host Config + Typert Remote、右侧栏 tab、8 语言)、构建链、26 个测试、冒烟、双语文档 |
 | 0.2.0 | tag 驱动的 npm 发布流水线(OIDC trusted publishing + provenance)、README 双语、装配一致性守卫 |
+| 0.3.0 | 面板从「输入名字→问好」换成 Host 快照 + 可取消流式探针(keyed slot 的 `inject` 面、会话闭包状态、流式 Remote);插件管理展示元数据(locale + icon);`scripts/scaffold.mjs` 一条命令生成全量或 host-only 包 |
 
 ## 2. 下一步 / Next
-
-### 0.3 — 让"复制粘贴"变成"一条命令" · 规模 M
-
-现在的改名要动 5 处(manifest、tsdown ID、shared、patch、locale NS),靠 `test/assembly.test.ts` 兜底。
-下一步把它变成脚本:
-
-- `node scripts/rename.mjs @scope/name` — 改 5 处 + 更新 README 标题,然后跑测试确认没漂移;
-- 依据:Cordis 包名即 client bundle id(`dsh-client-modules` 的键),这是唯一不能猜的约束;
-- 验收:在一个空目录跑一次,`pnpm test && pnpm build && pnpm smoke` 全绿,且 `grep` 不到旧包名。
-
-### 0.3 — Host-only 变体 · 规模 S
-
-`dsh-write-gate` 证明了很多插件只需要 Host 半区(没有浏览器 bundle、没有 i18n 词典)。
-模板应当能生成两种形态:
-
-- `--host-only` 时不生成 `src/client`、`dsh.client`、tsdown 的 client 配置;
-- 验收:生成的 host-only 包能被 `dsh plugin add` 装上并出现在 `--dump-config` 里。
 
 ### 0.4 — 兼容矩阵 · 规模 S
 

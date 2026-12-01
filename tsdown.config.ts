@@ -103,13 +103,17 @@ const client: UserConfig = {
   dts: false,
   sourcemap: false,
   clean: false,
-  external: [...CLIENT_EXTERNALS],
   define: {
     'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     'import.meta.env.MODE': JSON.stringify(process.env.NODE_ENV ?? 'production'),
     'import.meta.env': JSON.stringify({ MODE: process.env.NODE_ENV ?? 'production' }),
   },
-  noExternal: (id: string) => (CLIENT_EXTERNALS.includes(id) ? undefined : true),
+  // Everything outside the loader module table is inlined, so a `@deepseek-ai/dsh-*`
+  // helper can never be resolved from `node_modules` at runtime.
+  deps: {
+    neverBundle: [...CLIENT_EXTERNALS],
+    alwaysBundle: (id: string) => !CLIENT_EXTERNALS.includes(id),
+  },
   plugins: [
     {
       name: 'dsh-client-bundle-purity',

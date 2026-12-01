@@ -5,7 +5,7 @@
  * - the patch package name vs. the installed name (a mismatch fails activation);
  * - a YAML-unquoted scoped name (the parser refuses `@` as a bare scalar).
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PACKAGE_NAME, STARTER_NAMESPACE, TAB_ID } from '../src/shared'
@@ -23,13 +23,18 @@ describe('assembly identity', () => {
 
   it('declares the client bundle the loader expects', () => {
     const manifest = JSON.parse(read('package.json')) as {
-      exports: Record<string, { default: string }>
+      exports: Record<string, { default: string } | undefined>
       dsh: { bundle?: { patch?: string }, client?: { platform?: string, inject?: string[] } }
     }
-    expect(manifest.exports['./client']?.default).toBe('./lib/client.js')
-    expect(manifest.dsh.client?.platform).toBe('web')
-    expect(manifest.dsh.client?.inject?.length ?? 0).toBeGreaterThan(0)
     expect(manifest.dsh.bundle?.patch).toBe('./cordis.patch.yml')
+    if (manifest.dsh.client === undefined) {
+      // Host-only variant: no browser half, so no client export to dangle.
+      expect(manifest.exports['./client']).toBeUndefined()
+      return
+    }
+    expect(manifest.exports['./client']?.default).toBe('./lib/client.js')
+    expect(manifest.dsh.client.platform).toBe('web')
+    expect(manifest.dsh.client.inject?.length ?? 0).toBeGreaterThan(0)
   })
 
   it('quotes the scoped package name in the composition patch', () => {
@@ -47,5 +52,26 @@ describe('assembly identity', () => {
   it('keeps the tab id unique to this package', () => {
     expect(TAB_ID).toBe(PACKAGE_NAME)
     expect(STARTER_NAMESPACE).toBe('starter')
+  })
+
+  it('ships the display metadata the plugin manager reads without activating', () => {
+    const manifest = JSON.parse(read('package.json')) as { exports: Record<string, string>, files: string[] }
+    expect(manifest.exports['./icon']).toBe('./icon.svg')
+    expect(manifest.exports['./locale/*.json']).toBeDefined()
+    // A declared file that does not exist is a broken install, not a README fallback.
+    for (const entry of manifest.files) {
+      if (entry === 'lib') continue // build output, produced by `pnpm build`
+      expect(existsSync(resolve(root, entry)), `files entry "${entry}" must exist`).toBe(true)
+    }
+  })
+
+  it('gives every shipped locale a title and a description', () => {
+    for (const id of ['en', 'zh']) {
+      const meta = (JSON.parse(read(`locale/${id}.json`)) as { meta?: { title?: string, description?: string } }).meta
+      expect(meta?.title, `locale/${id}.json meta.title`).toBeTruthy()
+      expect(meta?.description, `locale/${id}.json meta.description`).toBeTruthy()
+    }
+    // Plugin Manager loads the icon as an image: an undecodable file falls back to default artwork.
+    expect(read('icon.svg')).toContain('<svg')
   })
 })

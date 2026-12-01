@@ -1,10 +1,11 @@
 /**
  * Post-build smoke check for the browser bundle.
  *
- * It answers the three questions a `build` alone cannot:
+ * It answers the four questions a `build` alone cannot:
  * 1. does `lib/client.js` register itself under the exact package name?
  * 2. does the factory execute and export `apply` / `inject`?
  * 3. does `apply()` survive a minimal but realistic client context without throwing?
+ * 4. does the tab body arrive as a keyed, localized slot entry carrying its Host calls?
  *
  * It is not a replacement for a real browser run; it catches the wiring mistakes that
  * would otherwise only show up as "the tab never appears".
@@ -19,6 +20,8 @@ const root = resolve(import.meta.dirname, '..')
 const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 
 const calls = { tabs: 0, slots: 0, commands: 0, mounts: 0 }
+/** Every `slots.register(options, component)` call, so the wiring can be inspected. */
+const registered = []
 let bundle = null
 
 globalThis.window = {
@@ -45,7 +48,7 @@ if (!Array.isArray(exported.inject)) throw new Error('bundle does not export an 
 const dispose = () => {}
 const slots = {
   inject(_name, fn) { calls.slots += 1; fn(); return dispose },
-  register() { return {} },
+  register(options) { registered.push(options); return {} },
 }
 const locale = {
   register() { return dispose },
@@ -66,7 +69,12 @@ const ctx = {
       commandUi: { register() { calls.commands += 1; return dispose } },
       remote: {
         async $mount() { calls.mounts += 1; return async () => {} },
-        starter: { async greet() { return { ok: true, value: { message: 'Hello, world', at: null } } } },
+        starter: {
+          async describe() {
+            return { ok: true, value: { node: '22.0.0', platform: 'test', arch: 'x64', pid: 1, uptimeSeconds: 0, startedAt: 'x', workspace: null, at: 'x' } }
+          },
+          async *watch() { yield { index: 1, at: 'x' } },
+        },
       },
     })
   },
@@ -78,4 +86,13 @@ if (calls.slots < 2) throw new Error('expected the tab body and chip title to be
 if (calls.commands < 1) throw new Error('expected the /starter command to be registered')
 if (calls.mounts < 1) throw new Error('expected the Remote contribution to be mounted')
 
-console.log(`ok: ${manifest.name} client bundle registers apply/inject and wires slots, command and Remote`)
+// The body must be the keyed, localized entry whose injected face the panel renders from.
+const body = registered.find((options) => options.name === 'sidebar.right.pane.tab')
+if (body === undefined) throw new Error('the tab body was never registered')
+if (body.key !== manifest.name) throw new Error(`the tab body must be keyed by "${manifest.name}", got "${String(body.key)}"`)
+if (typeof body.locale !== 'string') throw new Error('the tab body must declare its locale namespace')
+const face = typeof body.inject === 'function' ? body.inject() : undefined
+if (typeof face?.describe !== 'function') throw new Error('the tab body must inject describe()')
+if (typeof face?.watch !== 'function') throw new Error('the tab body must inject watch()')
+
+console.log(`ok: ${manifest.name} registers a keyed slot body with locale + injected Host calls, a command and a mounted Remote`)

@@ -1,15 +1,15 @@
 /**
- * Pure request validation for the `greet` Remote method.
+ * Pure request validation for the `watch` Remote method.
  *
  * The gateway's source-mode fallback only proves the payload is JSON-safe; it does
  * not check business types. Every Remote method therefore validates its own input,
  * and this module is the testable half of that rule. It imports nothing, so the unit
  * test runs without the platform packages.
  */
-import { NAME_MAX } from '../shared'
+import { TICKS_MAX, TICKS_MIN } from '../shared'
+import type { WatchRequest } from '../shared'
 
-export { NAME_MAX }
-import type { GreetRequest } from '../shared'
+export { TICKS_MAX, TICKS_MIN }
 
 /** A field-level validation failure, converted to a RemoteError at the boundary. */
 export class BadRequestError extends Error {
@@ -28,24 +28,32 @@ export class BadRequestError extends Error {
 }
 
 /**
- * Validate an untrusted `greet` payload.
+ * Validate an untrusted `watch` payload and clamp it to the accepted tick range.
  * @param value - decoded wire value.
- * @returns the normalized request (`name` defaults to `world`).
- * @throws BadRequestError when a present field has the wrong type or is out of range.
+ * @param fallback - tick count used when the payload omits one.
+ * @returns the normalized request.
+ * @throws BadRequestError when the payload is not an object or `ticks` has the wrong type.
  */
-export function parseGreetRequest(value: unknown): GreetRequest {
-  if (value === undefined || value === null) return { name: 'world' }
+export function parseWatchRequest(value: unknown, fallback: number): WatchRequest {
+  const ticks = clamp(fallback)
+  if (value === undefined || value === null) return { ticks }
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw new BadRequestError('request', 'request must be an object')
   }
   const raw = value as Record<string, unknown>
-  if (raw.name === undefined) return { name: 'world' }
-  if (typeof raw.name !== 'string') throw new BadRequestError('name', 'name must be a string')
-  const name = raw.name.trim()
-  if (name === '') throw new BadRequestError('name', 'name must not be blank')
-  // Control characters would corrupt the rendered line in the panel and in logs.
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/u.test(name)) throw new BadRequestError('name', 'name must not contain control characters')
-  if (name.length > NAME_MAX) throw new BadRequestError('name', `name must be at most ${NAME_MAX} characters`)
-  return { name }
+  if (raw.ticks === undefined) return { ticks }
+  if (typeof raw.ticks !== 'number' || !Number.isFinite(raw.ticks)) {
+    throw new BadRequestError('ticks', 'ticks must be a finite number')
+  }
+  return { ticks: clamp(Math.trunc(raw.ticks)) }
+}
+
+/**
+ * Clamp a tick count into the accepted range.
+ * @param value - requested count, possibly out of range or not an integer.
+ * @returns a whole number within `[TICKS_MIN, TICKS_MAX]`.
+ */
+function clamp(value: number): number {
+  if (!Number.isFinite(value)) return TICKS_MIN
+  return Math.min(TICKS_MAX, Math.max(TICKS_MIN, Math.trunc(value)))
 }

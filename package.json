@@ -1,7 +1,7 @@
 {
   "name": "@jiyr0119/dsh-plugin-starter",
-  "version": "0.2.0",
-  "description": "DeepSeek Harness 原生插件起步模板:Host 侧 Config + 一个 Typert Remote 方法,浏览器侧注册原生右侧栏 tab,构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config + one Typert Remote method, a right-sidebar tab, with build, test and release scaffolding already wired.",
+  "version": "0.3.0",
+  "description": "DeepSeek Harness 原生插件起步模板:Host Config + 一元/流式两个 Typert Remote 方法 + 右侧栏 tab,构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config, a unary and a streaming Typert Remote method, a right-sidebar tab, with build, test and release scaffolding.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -18,12 +18,18 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "src",
+    "locale",
+    "icon.svg",
     "cordis.patch.yml",
+    "scripts",
     "docs",
     "README.md",
     "LICENSE",
@@ -32,6 +38,7 @@
   ],
   "keywords": [
     "deepseek-harness",
+    "dsh-plugin",
     "cordis",
     "plugin",
     "starter",
@@ -57,13 +64,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "smoke": "node scripts/smoke-client.mjs"
+    "smoke": "node scripts/smoke-client.mjs",
+    "scaffold": "node scripts/scaffold.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.19.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-client-ui-commands": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.2-rc.5",
     "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",

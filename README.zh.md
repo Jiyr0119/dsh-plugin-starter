@@ -7,12 +7,15 @@
 
 **你能拿到什么**
 
-- **两半都接好** — Host 入口带 `Config`(可热改、持久化)和一个 **Typert Remote** 方法;浏览器 bundle 注册
-  **原生右侧栏 tab**、`/starter` 命令和八种语言。
+- **两半都接好,而且接了真东西** — Host 入口带 `Config`(可热改、持久化)和两个 Typert Remote 方法:
+  一个一元快照、一个**可取消的流**。浏览器 bundle 注册**原生右侧栏 tab**,其正文是带 `locale` 与
+  `inject` 座位的 keyed slot 条目,外加 `/starter` 命令和八种语言。
 - **难以重新摸索的构建链** — tsdown + lightningcss、`window.__ModuleLoader__` 包装、Host 半区的标准装饰器降级、
   平台模块外置、CSS Modules 内联。
-- **能抓住经典错误的测试** — 清单/打包器/补丁三处包名一致、补丁加引号、语言 key 对齐、请求校验,
-  以及渲染真实面板组件的 DOM 测试。
+- **能抓住经典错误的测试** — 清单/打包器/补丁三处包名一致、补丁加引号、语言 key 对齐、请求校验、
+  Host 服务的端到端执行、对照已发布平台类型的编译期契约,以及渲染真实面板组件的 DOM 测试。
+- **能装,不只是能编译** — `locale/{en,zh}.json` 的展示元数据 + `icon.svg` 导出,插件管理里看到的是
+  真实标题、描述和图标,而不是包名和默认占位图。
 - **构建后冒烟检查** — 真的加载 `lib/client.js`,断⾔ bundle id,并用桩客户端上下文调用 `apply()`。
 - **记录踩坑的文档** — [`docs/checklist.md`](docs/checklist.md) 把脚手架里编码的每个坑列成「症状 → 原因 → 做法」。
 
@@ -20,15 +23,18 @@
 src/
   index.ts            Host 入口:Config + 一个服务
   host/config.ts      读取热改设置(volatile getter)
-  host/remote.ts      Typert Remote 服务(@Remote greet)
+  host/remote.ts      Typert Remote 服务(@Remote describe + 一条流)
   host/request.ts     零依赖的请求校验(有单元测试)
-  client/index.tsx    语言 + 右侧栏 tab + 命令 + Remote 挂载
-  client/panel.tsx    面板组件(DOM 测试)
-  client/remote.ts    手写的 host-for-client contribution($mount)
+  client/index.tsx    语言 + keyed slot tab(locale/inject 座位)+ 命令 + Remote 挂载
+  client/panel.tsx    Host 快照 + 可取消探针(DOM 测试)
+  client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 26 个单元 + DOM 用例
+test/                 48 个单元 + DOM + 契约用例
+locale/{en,zh}.json   插件管理的标题/描述
+icon.svg              以 ./icon 导出
 scripts/smoke-client.mjs
+scripts/scaffold.mjs  用本模板生成新插件(全量或 host-only)
 cordis.patch.yml      组合行
 tsdown.config.ts      Host(ESM)+ Client(CJS 闭包)构建
 ```
@@ -37,7 +43,7 @@ tsdown.config.ts      Host(ESM)+ Client(CJS 闭包)构建
 
 ```bash
 pnpm install
-pnpm test        # 26 个用例:语言、请求校验、Config、装配一致性、DOM
+pnpm test        # 48 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()

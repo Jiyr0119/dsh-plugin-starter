@@ -9,10 +9,12 @@
  *
  * The descriptors are handwritten because the official Typert generator only supports
  * the DSH monorepo layout. `$mount` requires the generated shape: every input codec is
- * `mode: 'strict'` and carries a `create()` factory.
+ * `mode: 'strict'` and carries a `create()` factory. `mode: 'stream'` on a descriptor
+ * is what makes the gateway hand the call to `invokeStream` and return an
+ * async-iterable instead of one value.
  */
 import { PACKAGE_NAME, STARTER_NAMESPACE } from '../shared'
-import type { GreetRequest, GreetResult } from '../shared'
+import type { Diagnostics, WatchRequest, WatchTick } from '../shared'
 
 /** One Remote failure as it crosses the wire (a `RemoteError` instance on success paths). */
 export interface RemoteFailureLike {
@@ -20,7 +22,7 @@ export interface RemoteFailureLike {
   readonly message?: string
 }
 
-/** Wire envelope of one Remote call. */
+/** Wire envelope of one unary Remote call. */
 export type RemoteResultLike<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error?: RemoteFailureLike }
@@ -48,6 +50,8 @@ export interface StarterDescriptor {
   readonly service: string
   readonly namespace: string
   readonly method: string
+  /** Absent for a unary method; `stream` opens the gateway's stream socket instead. */
+  readonly mode?: 'stream'
   readonly invocation: { readonly kind: 'direct' }
   readonly parameters: readonly StarterParameter[]
   readonly cancellation?: { readonly parameter: 'signal' }
@@ -64,17 +68,34 @@ export interface StarterContribution {
 /** Structural subset of `ctx.remote` used by this plugin. */
 export interface RemoteLike {
   $mount(contribution: StarterContribution): Promise<() => Promise<void>>
-  readonly starter?: GreeterFace
+  readonly starter?: StarterFace
 }
 
-/** The mounted namespace face. */
-export interface GreeterFace {
-  greet(request: GreetRequest, signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
+/** The mounted namespace face: one unary method and one stream. */
+export interface StarterFace {
+  describe(signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
+  watch(request: WatchRequest, signal?: AbortSignal): AsyncIterable<unknown>
 }
 
-/** Result of one panel-triggered call, flattened for rendering. */
-export type GreetOutcome =
-  | { readonly ok: true; readonly message: string; readonly at: string | null }
+/** A failure this plugin can name, so the panel can localize it by `code`. */
+export class StarterCallError extends Error {
+  /** Stable failure code: `no-remote`, `bad-response`, or a Host `RemoteError` code. */
+  readonly code: string
+
+  /**
+   * @param code - stable failure code.
+   * @param message - developer-facing diagnostic.
+   */
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'StarterCallError'
+    this.code = code
+  }
+}
+
+/** Result of one snapshot call, flattened for rendering. */
+export type DescribeOutcome =
+  | { readonly ok: true; readonly diagnostics: Diagnostics }
   | { readonly ok: false; readonly code: string; readonly error: string }
 
 /**
@@ -99,25 +120,47 @@ function asString(value: unknown, field: string): string {
   return value
 }
 
-const GREET_REQUEST_CODEC = strictCodec<GreetRequest>(
-  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/greet:request`,
+/** Assert a finite number payload. */
+function asNumber(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`${field} must be a finite number`)
+  return value
+}
+
+const WATCH_REQUEST_CODEC = strictCodec<WatchRequest>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/watch:request`,
   (value) => {
-    const raw = asRecord(value, 'greet.request')
-    return { name: raw.name === undefined ? 'world' : asString(raw.name, 'greet.request.name') }
+    if (value === undefined || value === null) return {}
+    const raw = asRecord(value, 'watch.request')
+    return raw.ticks === undefined ? {} : { ticks: asNumber(raw.ticks, 'watch.request.ticks') }
   },
-  'who to greet; an absent name greets the world.',
+  'how many ticks to emit; omitted uses the plugin setting.',
 )
 
-const GREET_RESULT_CODEC = strictCodec<GreetResult>(
-  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/greet:result`,
+const DIAGNOSTICS_CODEC = strictCodec<Diagnostics>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/describe:result`,
   (value) => {
-    const raw = asRecord(value, 'greet.result')
+    const raw = asRecord(value, 'describe.result')
     return {
-      message: asString(raw.message, 'greet.result.message'),
-      at: raw.at === null ? null : asString(raw.at, 'greet.result.at'),
+      node: asString(raw.node, 'describe.result.node'),
+      platform: asString(raw.platform, 'describe.result.platform'),
+      arch: asString(raw.arch, 'describe.result.arch'),
+      pid: asNumber(raw.pid, 'describe.result.pid'),
+      uptimeSeconds: asNumber(raw.uptimeSeconds, 'describe.result.uptimeSeconds'),
+      startedAt: asString(raw.startedAt, 'describe.result.startedAt'),
+      workspace: raw.workspace === null ? null : asString(raw.workspace, 'describe.result.workspace'),
+      at: asString(raw.at, 'describe.result.at'),
     }
   },
-  'the greeting and the Host timestamp (null when the plugin Config disables it).',
+  'one snapshot of the Host process.',
+)
+
+const WATCH_TICK_CODEC = strictCodec<WatchTick>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/watch:item`,
+  (value) => {
+    const raw = asRecord(value, 'watch.item')
+    return { index: asNumber(raw.index, 'watch.item.index'), at: asString(raw.at, 'watch.item.at') }
+  },
+  'one tick of the probe stream.',
 )
 
 /** The contribution mounted once per client context. */
@@ -125,39 +168,40 @@ export const STARTER_CONTRIBUTION: StarterContribution = {
   package: PACKAGE_NAME,
   descriptors: [
     {
-      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/greet`,
+      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/describe`,
       service: STARTER_NAMESPACE,
       namespace: STARTER_NAMESPACE,
-      method: 'greet',
+      method: 'describe',
       invocation: { kind: 'direct' },
-      parameters: [{ name: 'request', wire: 'request', source: 'json', codec: GREET_REQUEST_CODEC }],
+      parameters: [],
       cancellation: { parameter: 'signal' },
-      result: GREET_RESULT_CODEC,
-      description: 'Greet somebody from the Host half and return the Host clock.',
+      result: DIAGNOSTICS_CODEC,
+      description: 'Snapshot the Host process: runtime, platform, pid, uptime and workspace.',
+    },
+    {
+      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/watch`,
+      service: STARTER_NAMESPACE,
+      namespace: STARTER_NAMESPACE,
+      method: 'watch',
+      mode: 'stream',
+      invocation: { kind: 'direct' },
+      parameters: [{ name: 'request', wire: 'request', source: 'json', codec: WATCH_REQUEST_CODEC }],
+      cancellation: { parameter: 'signal' },
+      result: WATCH_TICK_CODEC,
+      description: 'Stream ticks from the Host at the configured pace until cancelled.',
     },
   ],
 }
 
-let face: GreeterFace | null = null
-
 /**
- * Install or clear the mounted namespace face.
- * @param value - face when the namespace is ready, `null` when it went away.
- */
-export function setGreeterFace(value: GreeterFace | null): void {
-  face = value
-}
-
-/**
- * Call `starter.greet` and flatten the outcome for the panel.
- * @param name - user-supplied name; the Host validates it as well.
+ * Call `starter.describe` and flatten the outcome for the panel.
+ * @param face - the mounted namespace, or null while it is absent.
  * @returns a renderable success or failure value. Never throws.
  */
-export async function callGreet(name: string): Promise<GreetOutcome> {
-  const current = face
-  if (current === null) return { ok: false, code: 'no-remote', error: 'the starter Remote is not mounted' }
+export async function callDescribe(face: StarterFace | null): Promise<DescribeOutcome> {
+  if (face === null) return { ok: false, code: 'no-remote', error: 'the starter Remote is not mounted' }
   try {
-    const result = await current.greet({ name })
+    const result = await face.describe()
     if (!result.ok) {
       return {
         ok: false,
@@ -165,12 +209,28 @@ export async function callGreet(name: string): Promise<GreetOutcome> {
         error: result.error?.message ?? 'the Host refused the call',
       }
     }
-    const value: unknown = result.value
-    if (value === null || typeof value !== 'object') return { ok: false, code: 'bad-response', error: 'malformed response' }
-    const payload = value as Record<string, unknown>
-    if (typeof payload.message !== 'string') return { ok: false, code: 'bad-response', error: 'malformed response' }
-    return { ok: true, message: payload.message, at: typeof payload.at === 'string' ? payload.at : null }
+    return { ok: true, diagnostics: DIAGNOSTICS_CODEC.create().parse(result.value) }
   } catch (error) {
-    return { ok: false, code: 'local-error', error: String((error as Error)?.message ?? error) }
+    return { ok: false, code: 'bad-response', error: String((error as Error)?.message ?? error) }
+  }
+}
+
+/**
+ * Open the `starter.watch` stream and validate every item.
+ * @param face - the mounted namespace, or null while it is absent.
+ * @param request - tick count override; the Host clamps it.
+ * @param signal - caller-owned cancellation, forwarded as the reserved final argument.
+ * @returns the decoded ticks.
+ * @throws StarterCallError when the namespace is missing or an item is malformed.
+ */
+export async function* callWatch(
+  face: StarterFace | null,
+  request: WatchRequest,
+  signal: AbortSignal,
+): AsyncIterable<WatchTick> {
+  if (face === null) throw new StarterCallError('no-remote', 'the starter Remote is not mounted')
+  const tick = WATCH_TICK_CODEC.create()
+  for await (const item of face.watch(request, signal)) {
+    yield tick.parse(item)
   }
 }

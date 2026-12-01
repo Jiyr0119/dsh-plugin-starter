@@ -4,18 +4,31 @@
  * What this file demonstrates, in the order the platform needs it:
  * 1. recover the slot runtime and the locale service (declared in `inject`);
  * 2. register the eight dictionaries under this plugin's own namespace;
- * 3. register a native right-sidebar tab (type + body + chip title + guide entry);
+ * 3. register a native right-sidebar tab whose body is a keyed slot entry carrying
+ *    `locale` (the typed `t` seat) and an `inject` face — the panel receives its Host
+ *    calls as props instead of importing module-level singletons;
  * 4. mount the handwritten Remote contribution, then wait for `remote.starter`;
  * 5. contribute one `/` command that opens the tab.
  *
  * `apply()` is wrapped in a try/catch on purpose: a throwing entry during web boot
  * fails activation for the entire client, so a plugin must degrade, never crash.
+ *
+ * Everything stateful lives in this closure. There is deliberately no module-level
+ * `let`: a second client context would otherwise share the first one's services.
  */
 import { Component, type ReactNode } from 'react'
 import { PACKAGE_NAME, TAB_ID, TAB_KIND } from '../shared'
+import type { WatchRequest, WatchTick } from '../shared'
 import { DICTS, LOCALE_IDS } from './locales'
-import { Panel } from './panel'
-import { STARTER_CONTRIBUTION, callGreet, setGreeterFace, type RemoteLike } from './remote'
+import { Panel, type PanelProps } from './panel'
+import {
+  STARTER_CONTRIBUTION,
+  callDescribe,
+  callWatch,
+  type DescribeOutcome,
+  type RemoteLike,
+  type StarterFace,
+} from './remote'
 
 /** Locale namespace: unique per plugin, never a built-in id. */
 const NS = 'dsh-plugin-starter'
@@ -28,7 +41,15 @@ interface LocaleLike {
 interface SlotsLike {
   inject(name: string, fn: () => unknown): unknown
   register(
-    options: { name: string; id?: string; key?: string; order?: number; label?: string | (() => string) },
+    options: {
+      name: string
+      id?: string
+      key?: string
+      order?: number
+      label?: string | (() => string)
+      locale?: string
+      inject?: () => Record<string, unknown>
+    },
     component: (props: never) => ReactNode,
   ): unknown
 }
@@ -60,20 +81,14 @@ interface CtxLike {
 /** Services this plugin needs before `apply()` runs. */
 export const inject = ['slots', 'locale']
 
-/** Translation fallback: the bound dictionary, then `en`, then the raw key. */
-let tr = (key: string): string => DICTS.en[key] ?? key
-
-/** The right-sidebar navigation face, once mounted. */
-let sidebarRightSvc: SidebarRightLike | null = null
-
 /** Render-error boundary: one broken tab must not unmount the DSH shell. */
-class SafeBoundary extends Component<{ children?: ReactNode }, { failed: boolean }> {
+class SafeBoundary extends Component<{ fallback: ReactNode; children?: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError(): { failed: boolean } { return { failed: true } }
   componentDidCatch(error: unknown): void {
     console.error(`[${NS}] render error caught:`, error)
   }
-  render(): ReactNode { return this.state.failed ? null : this.props.children }
+  render(): ReactNode { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
 /** Sidebar chip / guide icon, drawn inline (never import the platform primitives). */
@@ -85,13 +100,24 @@ function StarGlyph({ size = 16, className }: { size?: number; className?: string
   )
 }
 
+/** The panel, wrapped so a render error degrades to one localized line. */
+function PanelSeat(props: PanelProps): JSX.Element {
+  return (
+    <SafeBoundary fallback={<p role="alert" style={{ margin: 0, padding: '12px 16px', color: 'var(--dsw-alias-state-error-primary)' }}>{props.t('panel.crashed')}</p>}>
+      <Panel {...props} />
+    </SafeBoundary>
+  )
+}
+
 interface TabTitleProps {
+  /** Typed translate seat, supplied because the entry registers `locale: NS`. */
+  t?: (key: string) => string
   useTabInfo?: () => { tab: { title: string } }
 }
 
 /** Chip title for the tab strip: icon + platform-provided title. */
-function TabTitle({ useTabInfo }: TabTitleProps): JSX.Element {
-  const title = useTabInfo?.().tab.title ?? tr('tab.title')
+function TabTitle(props: TabTitleProps): JSX.Element {
+  const title = props.useTabInfo?.().tab.title ?? props.t?.('tab.title') ?? 'Starter'
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><StarGlyph size={13} /><span>{title}</span></span>
 }
 
@@ -110,6 +136,13 @@ export function apply(ctx: CtxLike): void {
 function applyImpl(ctx: CtxLike): void {
   const slots = ctx.get('slots') as SlotsLike | undefined
   if (slots === undefined) return
+
+  /** Translation fallback: the bound dictionary, then `en`, then the raw key. */
+  let tr = (key: string): string => DICTS.en[key] ?? key
+  /** The mounted `remote.starter` face, read at call time by the injected callbacks. */
+  let face: StarterFace | null = null
+  /** The right-sidebar navigation face, once mounted. */
+  let sidebar: SidebarRightLike | null = null
 
   // ---------- locale ----------
   const locale = ctx.get('locale') as LocaleLike | undefined
@@ -136,7 +169,7 @@ function applyImpl(ctx: CtxLike): void {
       const nav = services.sidebarRight
       const tabs = services.sidebarRightTabs
       if (nav === undefined || tabs === undefined) return
-      sidebarRightSvc = nav
+      sidebar = nav
       const disposeType = tabs.register({
         id: TAB_ID,
         kind: TAB_KIND,
@@ -153,21 +186,34 @@ function applyImpl(ctx: CtxLike): void {
           icon: StarGlyph,
         }],
       })
-      // Keyed slots use the tab id; the disposer returned by inject() must be called
-      // when the service remounts, otherwise the stale key keeps rendering.
+      // The body is a keyed slot entry: `locale` supplies the typed `t` seat and
+      // `inject` supplies the two Host calls, both as props. A host-for-client
+      // contribution may still be mounting, so the callbacks read `face` when called.
       const disposeBody = slots.inject('sidebar.right.pane.tab', () => slots.register(
-        { name: 'sidebar.right.pane.tab', key: TAB_ID },
-        () => <SafeBoundary><Panel t={tr} greet={callGreet} /></SafeBoundary>,
+        {
+          name: 'sidebar.right.pane.tab',
+          key: TAB_ID,
+          locale: NS,
+          inject: () => ({
+            describe: (): Promise<DescribeOutcome> => callDescribe(face),
+            watch: (request: WatchRequest, signal: AbortSignal): AsyncIterable<WatchTick> => callWatch(face, request, signal),
+          }),
+        },
+        PanelSeat as unknown as (props: never) => ReactNode,
       )) as (() => void) | undefined
       const disposeTitle = slots.inject('sidebar.right.pane.tab.title', () => slots.register(
-        { name: 'sidebar.right.pane.tab.title', key: TAB_ID },
-        (props: never) => <SafeBoundary><TabTitle {...(props as unknown as TabTitleProps)} /></SafeBoundary>,
+        { name: 'sidebar.right.pane.tab.title', key: TAB_ID, locale: NS },
+        ((props: TabTitleProps) => (
+          <SafeBoundary fallback={null}><TabTitle {...props} /></SafeBoundary>
+        )) as unknown as (props: never) => ReactNode,
       )) as (() => void) | undefined
+      // Keyed slots use the tab id; the disposer returned by inject() must be called
+      // when the service remounts, otherwise the stale key keeps rendering.
       return () => {
         try { disposeBody?.() } catch { /* already reclaimed */ }
         try { disposeTitle?.() } catch { /* already reclaimed */ }
         disposeType()
-        if (sidebarRightSvc === nav) sidebarRightSvc = null
+        if (sidebar === nav) sidebar = null
       }
     })
   } catch {
@@ -183,10 +229,12 @@ function applyImpl(ctx: CtxLike): void {
         name: 'starter',
         label: () => tr('command.label'),
         description: () => tr('command.description'),
-        available: () => true,
+        // The command only opens the tab, so it is offered only while the sidebar
+        // face is mounted; otherwise picking it would do nothing at all.
+        available: () => sidebar !== null,
         ui: {
           kind: 'action',
-          run: () => { sidebarRightSvc?.openTab?.(TAB_KIND) },
+          run: () => { sidebar?.openTab?.(TAB_KIND) },
         },
       })
     })
@@ -219,12 +267,12 @@ function applyImpl(ctx: CtxLike): void {
     // callback runs only after the namespace service itself exists.
     ctx.inject(['remote', 'remote.starter'], (scope) => {
       const scoped = scope as unknown as { remote?: RemoteLike; effect(fn: () => () => void): void }
-      const face = scoped.remote?.starter
-      if (face === undefined) return
-      setGreeterFace(face)
-      scoped.effect(() => () => setGreeterFace(null))
+      const mounted = scoped.remote?.starter
+      if (mounted === undefined) return
+      face = mounted
+      scoped.effect(() => () => { face = null })
     })
   } catch {
-    // No Remote surface: `callGreet` reports `no-remote` instead of throwing.
+    // No Remote surface: the injected calls report `no-remote` instead of throwing.
   }
 }

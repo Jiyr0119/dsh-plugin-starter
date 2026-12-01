@@ -133,3 +133,25 @@ bundle-purity 插件会拒绝其它 `@deepseek-ai/*` 运行时导入。
 **28. 描述像广告**
 做法：只说功能，用 standalone / single-purpose / zero-config 这类事实词，加 `dsh-plugin` topic，
 仓库有 `dsh.bundle` 声明。
+
+**29. 插件管理里标题是包名、描述是一长串、图标是默认占位图**
+原因：bundle 没有导出 `./locale/*.json` 的 `meta`，也没有导出 `./icon`；插件管理在**不激活**插件的前提下
+读这些资源，读不到就静默回退到 `package.json` 的 `name`/`description` 和默认画稿。
+做法：写 `locale/en.json` + `locale/zh.json`（`meta.title` / `meta.description`，英文标题用句首大写）、
+`icon.svg`（36×36、自包含、不自绘底图），manifest 补 `exports['./locale/*.json']` 与 `exports['./icon']`，
+`files` 带上它们；`test/assembly.test.ts` 会守住「声明了就必须存在」。
+
+**30. 平台 API 改了，`tsc` 仍然通过，运行时静默不生效**
+原因：客户端平台服务全靠手写结构类型（`SlotsLike`、`SidebarRightTabsLike`…），平台包只在运行时从
+module table 解析，编译期看不到真实签名。
+做法：平台客户端包只做 **devDependency + `import type`**（类型被擦除，bundle 里不会多一行代码），
+写一份 `test/platform-contract.test.ts`，用 `satisfies SidebarRightTabDefinition`、`satisfies CommandContribution`、
+`expectTypeOf<...>().toMatchTypeOf<...>()` 把每处手写契约钉在真实类型上；平台改签名时 `typecheck` 变红。
+
+**31. 流式 Remote 在客户端拿不到数据，或网关报 method not mounted**
+原因：Host 方法加了 `@Remote({ mode: 'stream' })`，但客户端 descriptor 少了 `mode: 'stream'`，
+调用就走了 `invoke()`（一元 RPC），返回一个普通对象而不是可迭代流。
+做法：Host 返回 async iterable，客户端 descriptor 补 `mode: 'stream'`；`invokeSelected` 只认这一个字段
+（`descriptor.mode !== undefined → invokeStream`）。取消照旧：Host 末位 `signal` + descriptor 的
+`cancellation: { parameter: 'signal' }`，客户端把 `AbortSignal` 作为多出来的最后一个实参传入。
+

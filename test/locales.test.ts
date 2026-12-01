@@ -27,8 +27,14 @@ describe('locale dictionaries', () => {
   it('translates every key the panel asks for', () => {
     const used = [
       'tab.title', 'guide.title', 'guide.description',
-      'panel.heading', 'panel.subtitle', 'panel.nameLabel', 'panel.namePlaceholder',
-      'panel.greet', 'panel.loading', 'panel.hint', 'panel.atLabel', 'panel.error',
+      'panel.heading', 'panel.subtitle', 'panel.section.host', 'panel.section.stream',
+      'panel.refresh', 'panel.loading', 'panel.atLabel',
+      'panel.field.node', 'panel.field.platform', 'panel.field.pid',
+      'panel.field.uptime', 'panel.field.workspace',
+      'panel.watch.start', 'panel.watch.stop', 'panel.watch.idle', 'panel.watch.running',
+      'panel.watch.done', 'panel.watch.cancelled', 'panel.watch.ticks',
+      'panel.error', 'panel.error.noRemote', 'panel.error.badResponse', 'panel.error.local',
+      'panel.crashed',
       'command.label', 'command.description',
     ]
     for (const id of LOCALE_IDS) {

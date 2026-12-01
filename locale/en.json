@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Plugin starter",
+    "description": "Adds a Plugin Starter tab to the right sidebar and a /starter command. The panel reads one Host snapshot (Node, platform, pid, uptime, workspace) and runs a streaming probe you can stop at any point; the Ticks and Interval settings change the stream live. It writes no files and sends nothing off-device."
+  }
+}

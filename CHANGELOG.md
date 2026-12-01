@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.3.0] - 2026-12-01
+
+### 新增 Added
+
+- **Host 快照 + 可取消的流式探针** — 面板不再演示「输入名字→问好」:上半部分读一次 Host 进程快照
+  (Node、平台/架构、PID、运行时长、工作区),下半部分跑一条 `@Remote({ mode: 'stream' })` 的流,面板
+  abort 即停,Host 在流中途停下。设置项变为 `showWorkspacePath` / `ticks` / `tickIntervalMs`。
+- **`scripts/scaffold.mjs`** — 一条命令从模板生成新插件,一次改写全部标识字符串(npm 名、client bundle id、
+  `PACKAGE_NAME`、组合行、locale 命名空间、tab kind),丢掉模板自己的 ROADMAP/CHANGELOG 与来源说明,
+  拒绝非空目标,并支持 `--verify` 在生成包内跑 install/test/typecheck/build/smoke。
+- **`--host-only` 变体** — 不生成 `src/client`、不声明 `dsh.client`、不构建 client,附带 Host 版冒烟脚本;
+  生成的包已验证可被 `dsh plugin add` 装上并出现在 `--dump-config`。
+- **插件管理的展示元数据** — `locale/{en,zh}.json` 的 `meta.title`/`meta.description` 与 `icon.svg`
+  (导出为 `./icon`),插件行不再回退到包名和默认占位图。
+- **平台契约测试** — 平台客户端包只做 devDependency + `import type`,用 `satisfies`/`expectTypeOf`
+  把手写的 tab 定义、命令贡献、descriptor、`useTabInfo` 与服务名钉在真实类型上。
+
+### 变更 Changed
+
+- 客户端状态收进 `apply()` 的闭包,tab 正文改为带 `locale` 与 `inject` 座位的 keyed slot 条目,
+  不再使用模块级可变变量。
+- bundle 构建从 `external`/`noExternal` 迁到 `deps.neverBundle`/`alwaysBundle`(构建不再有弃用警告)。
+- `files` 补 `src`/`locale`/`icon.svg`,消掉 `exports["./src/*"]` 与产物不一致的问题;
+  补 `keywords: dsh-plugin`、收短 description。
+
+### 修复 Fixed
+
+- 面板渲染崩溃时不再静默消失,改为一行本地化提示;`no-remote`/`bad-response`/`local-error` 三种失败码
+  走本地化,不再把英文异常直接上屏。
+- 生成面板的 `aria-labelledby` 与表单关联改用 `useId`,`keepMounted` 双面板时不再重复 id。
+- 流按钮不再被快照加载状态连带禁用;注入回调换身份时不再触发重复请求。
+
+### 文档 Docs
+
+- README 双语补「从本模板生成新插件」;`docs/checklist.md` 新增流式 descriptor 与展示元数据两条踩坑。
+
 ## [0.2.0] - 2026-12-01
 
 ### 新增 Added

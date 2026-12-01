@@ -6,28 +6,32 @@
  *    projected into the platform settings form, edited without remounting the plugin,
  *    and stored in the profile composition (they survive restarts).
  * 2. `apply()` registers one Cordis service. The service is a Typert Remote, so the
- *    browser half can call `greet()` without a hand-rolled HTTP route.
+ *    browser half can call `describe()`/`watch()` without a hand-rolled HTTP route.
  *
  * Keep `apply()` free of side effects that can throw: during web boot a throwing
  * entry fails activation for the whole client.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import { DEFAULT_INTERVAL_MS, DEFAULT_TICKS, TICKS_MAX, TICKS_MIN } from './shared'
 import { StarterService } from './host/remote'
 import type { ConfigField } from './host/config'
 
 /** Resolved shape of the plugin settings (volatile fields arrive as live getters). */
 export interface StarterConfig {
-  /** Prefix used by the greeting rendered on the Host. */
-  readonly greeting?: ConfigField<string>
-  /** Whether the Remote response carries the Host timestamp. */
-  readonly includeTimestamp?: ConfigField<boolean>
+  /** Whether the diagnostics snapshot carries the Host working directory. */
+  readonly showWorkspacePath?: ConfigField<boolean>
+  /** How many ticks `watch` emits when the request omits a count. */
+  readonly ticks?: ConfigField<number>
+  /** Delay between ticks, in milliseconds. */
+  readonly tickIntervalMs?: ConfigField<number>
 }
 
 /** Persisted settings. Order here is the order in the settings form. */
 export const Config = z.object({
-  greeting: z.string().default('Hello').volatile(),
-  includeTimestamp: z.boolean().default(true).volatile(),
+  showWorkspacePath: z.boolean().default(true).volatile(),
+  ticks: z.number().default(DEFAULT_TICKS).min(TICKS_MIN).max(TICKS_MAX).step(1).volatile(),
+  tickIntervalMs: z.number().default(DEFAULT_INTERVAL_MS).min(0).max(5000).step(50).volatile(),
 })
 
 /** Plugin entry consumed by the Cordis Loader. */

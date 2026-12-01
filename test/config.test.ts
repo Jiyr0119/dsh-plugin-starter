@@ -1,28 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import { Config } from '../src/index'
+import { DEFAULT_INTERVAL_MS, DEFAULT_TICKS } from '../src/shared'
 
 /** Schemastery exposes `.volatile()` fields as live getters, not plain values. */
 interface LiveField<T> { get(): T }
 
-const resolve = (input: Record<string, unknown>): { greeting: LiveField<string>; includeTimestamp: LiveField<boolean> } =>
-  Config(input) as unknown as { greeting: LiveField<string>; includeTimestamp: LiveField<boolean> }
+type Resolved = {
+  showWorkspacePath: LiveField<boolean>
+  ticks: LiveField<number>
+  tickIntervalMs: LiveField<number>
+}
+
+const resolve = (input: Record<string, unknown>): Resolved => Config(input) as unknown as Resolved
 
 describe('Config', () => {
   it('resolves defaults', () => {
     const value = resolve({})
-    expect(value.greeting.get()).toBe('Hello')
-    expect(value.includeTimestamp.get()).toBe(true)
+    expect(value.showWorkspacePath.get()).toBe(true)
+    expect(value.ticks.get()).toBe(DEFAULT_TICKS)
+    expect(value.tickIntervalMs.get()).toBe(DEFAULT_INTERVAL_MS)
   })
 
   it('keeps explicit values', () => {
-    const value = resolve({ greeting: 'Hi', includeTimestamp: false })
-    expect(value.greeting.get()).toBe('Hi')
-    expect(value.includeTimestamp.get()).toBe(false)
+    const value = resolve({ showWorkspacePath: false, ticks: 2, tickIntervalMs: 100 })
+    expect(value.showWorkspacePath.get()).toBe(false)
+    expect(value.ticks.get()).toBe(2)
+    expect(value.tickIntervalMs.get()).toBe(100)
   })
 
   it('marks every field volatile so the settings form can edit them live', () => {
     const dict = (Config as unknown as { dict?: Record<string, { meta?: { volatile?: unknown } }> }).dict
-    expect(dict?.greeting?.meta?.volatile).toBeDefined()
-    expect(dict?.includeTimestamp?.meta?.volatile).toBeDefined()
+    for (const field of ['showWorkspacePath', 'ticks', 'tickIntervalMs']) {
+      expect(dict?.[field]?.meta?.volatile, `${field} must be volatile`).toBeDefined()
+    }
   })
 })

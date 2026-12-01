@@ -8,12 +8,17 @@ the domain logic.
 
 **What you get**
 
-- **Both halves wired** — a Host entry with `Config` (live-editable, persisted) and a **Typert Remote** method,
-  plus a browser bundle that registers a **native right-sidebar tab**, a `/starter` command and eight locales.
+- **Both halves wired for real work** — a Host entry with `Config` (live-editable, persisted) and two Typert
+  Remote methods: a unary snapshot and a **cancellable stream**. The browser bundle registers a **native
+  right-sidebar tab** whose body is a keyed slot entry carrying `locale` and an `inject` face, plus a
+  `/starter` command and eight locales.
 - **The build chain that is hard to rediscover** — tsdown + lightningcss, `window.__ModuleLoader__` wrapper,
   standard-decorator lowering for the Host half, external platform modules, inline CSS modules.
 - **Tests that catch the classic mistakes** — name consistency across manifest/bundler/patch, patch quoting,
-  locale key parity, request validation, and a DOM test for the real panel component.
+  locale key parity, request validation, the Host service executed end to end, a compile-time contract against
+  the published platform types, and a DOM test for the real panel component.
+- **Installable, not just buildable** — `locale/{en,zh}.json` display metadata and an `icon.svg` export, so
+  Plugin Manager shows a real title, description and icon instead of the package name and default artwork.
 - **A post-build smoke check** — actually loads `lib/client.js`, asserts the bundle id, and calls `apply()`
   against a stub client context.
 - **Docs with the pitfalls** — [`docs/checklist.md`](docs/checklist.md) lists every trap this scaffold encodes,
@@ -23,15 +28,18 @@ the domain logic.
 src/
   index.ts            Host entry: Config + one service
   host/config.ts      live settings reads (volatile getters)
-  host/remote.ts      Typert Remote service (@Remote greet)
+  host/remote.ts      Typert Remote service (@Remote describe + a stream)
   host/request.ts     dependency-free request validation (unit tested)
-  client/index.tsx    locale + right-sidebar tab + command + Remote mount
-  client/panel.tsx    the panel component (DOM tested)
-  client/remote.ts    handwritten host-for-client contribution ($mount)
-  client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
   shared.ts           names + wire types shared by both halves
-test/                 26 unit + DOM cases
+  client/index.tsx    locale + keyed slot tab (locale/inject seats) + command + Remote mount
+  client/panel.tsx    snapshot + cancellable probe (DOM tested)
+  client/remote.ts    handwritten descriptors: unary + stream ($mount)
+  client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
+test/                 48 unit + DOM + contract cases
+locale/{en,zh}.json   Plugin Manager title/description
+icon.svg              exported as ./icon
 scripts/smoke-client.mjs
+scripts/scaffold.mjs  generate a new plugin from this one (full or host-only)
 cordis.patch.yml      composition row
 tsdown.config.ts      host (ESM) + client (CJS closure) build
 ```
@@ -40,7 +48,7 @@ tsdown.config.ts      host (ESM) + client (CJS closure) build
 
 ```bash
 pnpm install
-pnpm test        # 26 cases: locales, request, config, assembly identity, DOM
+pnpm test        # 48 cases: locales, request, config, host service, assembly, platform contract, DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -66,7 +74,26 @@ Once published, the same plugin installs from the registry:
 dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
 ```
 
-## Rename it (the five places that must agree)
+## Start a new plugin from this one
+
+```bash
+# host + browser plugin
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin
+
+# Host-only plugin: no src/client, no dsh.client, no client build
+node scripts/scaffold.mjs ../my-daemon --name @me/my-daemon --host-only
+
+# --verify runs install / test / typecheck / build / smoke inside the generated package
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
+```
+
+The generator rewrites every identity string that must agree, drops the starter's own ROADMAP/CHANGELOG and
+provenance lines, refuses a non-empty target, and (with `--host-only`) removes the browser half and replaces
+the build, Vitest and smoke configs with their Host-only equivalents. `test/scaffold.test.ts` pins both shapes.
+
+## Rename it by hand (the five places that must agree)
+
+The script above does all five; this table is what it writes, for when you only need to change one.
 
 | Place | What to change |
 |---|---|
@@ -86,12 +113,19 @@ dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
 3. **Platform packages stay external** and are resolved by the loader; the bundle-purity plugin throws if you
    import a `@deepseek-ai/dsh-client-*` module that is not a loader external. Never import the UI primitives.
 4. **The Host half is plain-node ESM.** Standard decorators are lowered at build time; `@Remote` methods keep
-   simple parameter names because the gateway parses them from source.
+   simple parameter names because the gateway parses them from source. A **stream** method adds
+   `@Remote({ mode: 'stream' })`, returns an async iterable, and its client descriptor carries `mode: 'stream'`
+   — that one field is what routes the call to the gateway's stream socket instead of a unary RPC.
 5. **Remote input is validated by the method itself.** Source-mode discovery only proves JSON-safety.
 6. **`apply()` never throws.** Wrap it, degrade loudly in the console, keep DSH booting.
 7. **UI uses `--dsw-alias-*` tokens and the plugin's own locale namespace**; eight languages, key parity tested.
 8. **Settings live in `Config`**, `.volatile()` fields resolve to live getters — read them at call time
    (`src/host/config.ts`) instead of snapshotting at mount.
+9. **Client state lives in `apply()`'s closure, never in module-level `let`.** The tab body is a keyed slot
+   entry that receives its copy through the `locale` seat and its Host calls through the `inject` face, so a
+   second client context cannot share the first one's services.
+10. **Cancellation is wired end to end.** The panel aborts an `AbortController`, the gateway forwards the
+    signal as the method's reserved last parameter, and the Host stops mid-stream.
 
 ## Publishing
 
