@@ -1,7 +1,7 @@
 {
   "name": "@jiyr0119/dsh-plugin-starter",
   "version": "0.1.0",
-  "description": "Minimal native DeepSeek Harness plugin starter: Host half (Config + one Typert Remote method) plus a browser half that registers a native right-sidebar tab, with the build, test and release scaffolding already wired.",
+  "description": "DeepSeek Harness 原生插件起步模板:Host 侧 Config + 一个 Typert Remote 方法,浏览器侧注册原生右侧栏 tab,构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config + one Typert Remote method, a right-sidebar tab, with build, test and release scaffolding already wired.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -26,7 +26,8 @@
     "cordis.patch.yml",
     "docs",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "README.zh.md"
   ],
   "keywords": [
     "deepseek-harness",

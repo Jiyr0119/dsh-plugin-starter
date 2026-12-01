@@ -1,5 +1,7 @@
 # dsh-plugin-starter
 
+**[English](README.md)** | [中文](README.zh.md)
+
 A native **DeepSeek Harness (DSH)** plugin skeleton that already builds, tests, installs, and mounts. It is the
 distilled scaffolding of [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer), minus
 the domain logic.
