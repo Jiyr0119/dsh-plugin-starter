@@ -5,6 +5,24 @@
 一个已经能构建、能测试、能安装、能挂载的 **DeepSeek Harness(DSH)原生插件骨架**。它是
 [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer) 剥离业务逻辑后的脚手架。
 
+## 截图
+
+装进 profile 之后,插件会在右侧栏的引导页里多出一个星标条目,和平台自带工具排在一起:
+
+![右侧栏引导页里的「插件起步模板」条目](docs/images/guide-zh.webp)
+
+点开它就是一个原生 tab。面板先用一次一元 Typert Remote 调用读回 Host 快照,再跑一条五拍的流式探针:
+
+![插件起步模板面板:Host 快照与正在接收的流](docs/images/panel-zh.webp)
+
+`停止` 会 abort 面板持有的 `AbortController`,网关把信号当作方法的保留末位参数转给 Host,Host 在流中途
+停下,而不是把五拍发完:
+
+![取消流之后的同一个面板](docs/images/cancel-zh.webp)
+
+面板随 DSH 的界面语言切换,八种语言齐全;英文界面下的同一组截图见
+[README.md](README.md)。截图环境:macOS 上的 DSH `0.2.2-rc.5`。
+
 **你能拿到什么**
 
 - **两半都接好,而且接了真东西** — Host 入口带 `Config`(可热改、持久化)和两个 Typert Remote 方法:
@@ -17,7 +35,8 @@
 - **能装,不只是能编译** — `locale/{en,zh}.json` 的展示元数据 + `icon.svg` 导出,插件管理里看到的是
   真实标题、描述和图标,而不是包名和默认占位图。
 - **构建后冒烟检查** — 真的加载 `lib/client.js`,断⾔ bundle id,并用桩客户端上下文调用 `apply()`。
-- **记录踩坑的文档** — [`docs/checklist.md`](docs/checklist.md) 把脚手架里编码的每个坑列成「症状 → 原因 → 做法」。
+- **记录踩坑的文档** — [`docs/checklist.md`](docs/checklist.md) 把脚手架里编码的每个坑列成「症状 → 原因 → 做法」;
+  [`docs/checklist.en.md`](docs/checklist.en.md) 是其中"会静默失败"那些条的英文摘要。
 
 ```
 src/
@@ -30,9 +49,10 @@ src/
   client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 48 个单元 + DOM + 契约用例
+test/                 54 个单元 + DOM + 契约用例
 locale/{en,zh}.json   插件管理的标题/描述
 icon.svg              以 ./icon 导出
+docs/images/          README 截图(en + zh)
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  用本模板生成新插件(全量或 host-only)
 scripts/compat.mjs    把平台依赖切到某条 DSH 版本线
@@ -40,11 +60,25 @@ cordis.patch.yml      组合行
 tsdown.config.ts      Host(ESM)+ Client(CJS 闭包)构建
 ```
 
+## 开始之前
+
+| 依赖 | 为什么需要 | 怎么确认 |
+|---|---|---|
+| Node ≥ 22 | `engines.node`;Host 半区是普通 Node ESM | `node --version` |
+| pnpm(CI 用 11) | 所有脚本、锁文件和 `dsh plugin` 都走 pnpm | `pnpm --version` |
+| DSH `0.2.2-rc.5` CLI | `dsh plugin add` 往 profile 里装插件,平台 devDependencies 也钉在这条线 | `dsh --version` |
+
+`dsh` 来自 `@deepseek-ai/dsh` 包(`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`),或者来自你本来就在跑的 Harness。
+它把 profile 放在 `$DSH_HOME/profiles`(默认 `~/.dsh/profiles`);把 `DSH_HOME` 指到临时目录是
+`pnpm preflight` 的做法,所以验证不会碰你真正的 profile。
+
+`dsh plugin add -w file:$PWD` 链接的是这个工作区而不是 tarball,所以**先 build 再 add**:`pnpm build`。
+
 ## 快速开始
 
 ```bash
 pnpm install
-pnpm test        # 48 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
+pnpm test        # 54 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
@@ -53,16 +87,20 @@ pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
 ### 在 DSH 里试用这个脚手架
 
 ```bash
-# 1) 临时 profile:证明补丁能解析、行能进组合
+# 0) 与下面 1–2 等价,但隔离且可重复(需要 dsh CLI)
+pnpm preflight
+
+# 1) 手动:一次性的临时 profile,不碰 ~/.dsh
+export DSH_HOME=$(mktemp -d)
 dsh plugin --profile preflight add -w "file:$PWD"
 dsh --profile preflight --dump-config | grep -A1 plugin-starter
-rm -rf ~/.dsh/profiles/preflight
+rm -rf "$DSH_HOME"
 
 # 2) 真实 profile:右侧栏引导页出现 tab
 dsh plugin --profile web add -w "file:$PWD"
 ```
 
-然后打开右侧栏 → 引导页 → **Plugin Starter**,或者输入 `/starter`。
+然后打开右侧栏 → 引导页 → **Plugin Starter**,或者输入 `/starter`([截图](#截图))。
 
 发布之后,同一个插件也能从注册表安装:
 
@@ -74,22 +112,28 @@ dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
 
 ```bash
 # 全量插件(Host + 浏览器)
-node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --title "我的插件"
 
 # host-only:不生成 src/client、不声明 dsh.client、不构建 client
 node scripts/scaffold.mjs ../my-daemon --name @me/my-daemon --host-only
+
+# --screenshots 保留模板的 docs/images(默认删除:那些图拍的是本模板的 tab)
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --screenshots
 
 # --verify 会在生成的包内跑 install / test / typecheck / build / smoke
 node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
 ```
 
-生成器会改写所有必须一致的标识字符串,丢掉模板自己的 ROADMAP/CHANGELOG 与来源说明,拒绝非空目标目录;
-`--host-only` 还会删掉浏览器半区,并把构建、Vitest、冒烟配置换成 Host-only 版本。两种形态都由
-`test/scaffold.test.ts` 守着。
+生成器会改写所有必须一致的标识字符串 —— npm 名、client bundle id、`PACKAGE_NAME`、组合行、语言命名空间、
+tab kind,以及**展示身份**:插件管理标题(`--title`,缺省为裸包名)、八种语言里的 tab/引导页/命令文案、
+README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源说明、模板截图,以及只在模板里才成立的
+章节;拒绝非空目标目录;`--host-only` 还会删掉浏览器半区,并把构建、Vitest、冒烟配置换成 Host-only 版本。
+`test/scaffold.test.ts` 守住两种形态,包括"没有模板身份残留"和"生成 README 列出的每个路径都存在"。
 
 ## 改名(必须一起改的五个地方)
 
-上面的脚本会一次改完这五处;这张表是它写了什么,供你只改其中一处时对照。
+上面的脚本会一次改完这五处 —— 外加展示身份(`locale/*.json`、八本词典、README 入口名)。
+这张表是它写了什么,供你只改其中一处时对照。
 
 | 位置 | 改什么 |
 |---|---|
@@ -100,6 +144,44 @@ node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
 | `src/client/index.tsx` | 语言命名空间 `NS` |
 
 一旦这几处漂移,`test/assembly.test.ts` 会失败 —— 这正是它的用途。
+
+## 你的第一个真功能
+
+示例自带两个方法:`describe`(一元)和 `watch`(流)。加自己的功能要动五个文件,按这个顺序改 ——
+类型检查会告诉你漏了哪一处:
+
+| 步骤 | 文件 | 改什么 |
+|---|---|---|
+| 1 | `src/shared.ts` | wire 类型;需要第二个服务就再加一个命名空间常量 |
+| 2 | `src/host/remote.ts` | 一个标了 `@Remote` 的公开方法(流:`@Remote({ mode: 'stream' })`,返回 async iterable) |
+| 3 | `src/client/remote.ts` | 每个方法一条 descriptor:strict codec、`cancellation: { parameter: 'signal' }`,流再加 `mode: 'stream'` |
+| 4 | `src/client/index.tsx` → `panel.tsx` | 通过 slot 条目的 `inject` 面暴露调用,再渲染 |
+| 5 | `src/client/locales.ts` | 八本字典都要补文案 —— 否则 key 对齐测试会失败 |
+
+两个最花时间的坑:**`mode: 'stream'` 是唯一决定"走网关流 socket 还是当一元 RPC"的字段**(漏了它,
+流方法会被当成一元调用);另外 **Host 方法的参数名是从源码解析的**,所以要保持简单标识符 ——
+不要解构、不要默认值、不要剩余参数。
+
+然后按这个顺序证明它:`pnpm test`(逻辑)、`pnpm typecheck`(descriptor 与平台类型)、
+`pnpm build && pnpm smoke`(产物)、[`docs/checklist.md`](docs/checklist.md) #23 的安装阶梯("它真的挂上了"),
+最后在浏览器里打开一次。
+
+## 哪些测试要留,哪些要重写
+
+大部分用例是永远保留的护栏;有五个文件描述的是示例本身,你替换示例时它们本来就该变红 ——
+那是信号,不是回归。
+
+| 文件 | 性质 | 怎么处理 |
+|---|---|---|
+| `test/assembly.test.ts` | 护栏 | 保留 —— 五个身份位置必须一致 |
+| `test/locales.test.ts` | 护栏 | 保留 —— 八本字典、同一 key 集、无占位符 |
+| `test/platform-contract.test.ts` | 护栏 | 保留 —— 用已发布的平台类型编译贡献形状 |
+| `test/config.test.ts` | 护栏 | 除非改 `Config`,否则保留 |
+| `test/config-read.test.ts` | 护栏 | 保留 —— `.volatile()` 字段必须调用时读取 |
+| `test/request.test.ts` | 示例 | 按你自己的入参校验重写 |
+| `test/host-service.test.ts` | 示例 | 重写 —— 断言的是 `describe`/`watch` 的返回 |
+| `test/dom/panel.test.tsx` | 示例 | 重写 —— 渲染的是示例面板 |
+| `test/scaffold.test.ts` | 仅模板 | 不会进入生成的包 |
 
 ## 兼容矩阵
 
@@ -129,6 +211,10 @@ Remote 服务构造时直接失败——这正是矩阵要暴露的那类问题�
 7. **UI 只用 `--dsw-alias-*` 令牌和自己的语言命名空间**;八种语言,key 对齐有测试。
 8. **设置放在 `Config` 里**,`.volatile()` 字段解析成热改 getter —— 调用时读取(`src/host/config.ts`),
    不要挂载时快照。
+9. **客户端状态放在 `apply()` 的闭包里,不要用模块级 `let`。** tab 正文是 keyed slot 条目,通过 `locale`
+   座位拿到文案、通过 `inject` 面拿到 Host 调用,所以第二个客户端上下文不会共享第一个的服务。
+10. **取消是一条端到端的链路。** 面板 abort 自己持有的 `AbortController`,网关把信号当作方法的保留末位参数
+    转给 Host,Host 在流中途停下。
 
 ## 发布
 

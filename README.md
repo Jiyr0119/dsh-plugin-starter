@@ -6,6 +6,26 @@ A native **DeepSeek Harness (DSH)** plugin skeleton that already builds, tests, 
 distilled scaffolding of [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer), minus
 the domain logic.
 
+## Screenshots
+
+Installed into a profile, the plugin adds a star entry to the right sidebar's guide page, next to the
+platform's own tools:
+
+![Plugin Starter on the right sidebar guide page](docs/images/guide-en.webp)
+
+Opening it registers a native tab. The panel reads one Host snapshot over a unary Typert Remote call, then
+runs a probe stream of five ticks:
+
+![Plugin Starter panel: Host snapshot and a running probe stream](docs/images/panel-en.webp)
+
+`Stop` aborts the panel's `AbortController`; the gateway forwards the signal as the method's reserved last
+parameter, and the Host stops mid-loop instead of finishing the stream:
+
+![The same panel after cancelling the probe stream](docs/images/cancel-en.webp)
+
+The panel ships in all eight locales and follows the DSH UI language — the same screens in Chinese are in
+[README.zh.md](README.zh.md). Screenshots: DSH `0.2.2-rc.5` on macOS.
+
 **What you get**
 
 - **Both halves wired for real work** — a Host entry with `Config` (live-editable, persisted) and two Typert
@@ -22,7 +42,8 @@ the domain logic.
 - **A post-build smoke check** — actually loads `lib/client.js`, asserts the bundle id, and calls `apply()`
   against a stub client context.
 - **Docs with the pitfalls** — [`docs/checklist.md`](docs/checklist.md) lists every trap this scaffold encodes,
-  with the symptom and the fix.
+  with the symptom and the fix; [`docs/checklist.en.md`](docs/checklist.en.md) is the English digest of the
+  ones that fail silently.
 
 ```
 src/
@@ -35,9 +56,10 @@ src/
   client/panel.tsx    snapshot + cancellable probe (DOM tested)
   client/remote.ts    handwritten descriptors: unary + stream ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 48 unit + DOM + contract cases
+test/                 54 unit + DOM + contract cases
 locale/{en,zh}.json   Plugin Manager title/description
 icon.svg              exported as ./icon
+docs/images/          README screenshots (en + zh)
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  generate a new plugin from this one (full or host-only)
 scripts/compat.mjs    point the platform dependencies at one DSH line
@@ -45,11 +67,27 @@ cordis.patch.yml      composition row
 tsdown.config.ts      host (ESM) + client (CJS closure) build
 ```
 
+## Before you start
+
+| Requirement | Why it matters | Check |
+|---|---|---|
+| Node ≥ 22 | `engines.node`; the Host half is plain-node ESM | `node --version` |
+| pnpm (CI uses 11) | every script, the lockfile and `dsh plugin` go through pnpm | `pnpm --version` |
+| DSH `0.2.2-rc.5` CLI | `dsh plugin add` installs into a profile, and the platform devDependencies are pinned to this line | `dsh --version` |
+
+The `dsh` binary ships with the `@deepseek-ai/dsh` package (`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`) or with the
+Harness build you already run. It keeps profiles under `$DSH_HOME/profiles` (`~/.dsh/profiles` by default);
+pointing `DSH_HOME` at a throwaway directory is what `pnpm preflight` does, so verification never touches your
+real profile.
+
+`dsh plugin add -w file:$PWD` links this checkout rather than installing a tarball, so **build before you add**:
+`pnpm build`.
+
 ## Quick start
 
 ```bash
 pnpm install
-pnpm test        # 48 cases: locales, request, config, host service, assembly, platform contract, DOM
+pnpm test        # 54 cases: locales, request, config, host service, assembly, platform contract, DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -58,16 +96,21 @@ pnpm smoke       # loads the built bundle and calls apply() against a stub conte
 ### Try the scaffold in DSH
 
 ```bash
-# 1) throwaway profile: proves the patch parses and the row composes
+# 0) the same thing as steps 1–2, isolated and repeatable (needs the dsh CLI)
+pnpm preflight
+
+# 1) by hand: a throwaway profile, so nothing touches ~/.dsh
+export DSH_HOME=$(mktemp -d)
 dsh plugin --profile preflight add -w "file:$PWD"
 dsh --profile preflight --dump-config | grep -A1 plugin-starter
-rm -rf ~/.dsh/profiles/preflight
+rm -rf "$DSH_HOME"
 
 # 2) real profile: the tab appears under the right-sidebar guide page
 dsh plugin --profile web add -w "file:$PWD"
 ```
 
-Then open the right sidebar → its guide page → **Plugin Starter**, or type `/starter`.
+Then open the right sidebar → its guide page → **Plugin Starter**, or type `/starter`
+([what that looks like](#screenshots)).
 
 Once published, the same plugin installs from the registry:
 
@@ -79,22 +122,31 @@ dsh plugin --profile web add -w @jiyr0119/dsh-plugin-starter@latest
 
 ```bash
 # host + browser plugin
-node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --title "My Plugin"
 
 # Host-only plugin: no src/client, no dsh.client, no client build
 node scripts/scaffold.mjs ../my-daemon --name @me/my-daemon --host-only
+
+# --screenshots keeps the template's docs/images (off by default: they show this tab)
+node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --screenshots
 
 # --verify runs install / test / typecheck / build / smoke inside the generated package
 node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
 ```
 
-The generator rewrites every identity string that must agree, drops the starter's own ROADMAP/CHANGELOG and
-provenance lines, refuses a non-empty target, and (with `--host-only`) removes the browser half and replaces
-the build, Vitest and smoke configs with their Host-only equivalents. `test/scaffold.test.ts` pins both shapes.
+The generator rewrites every identity string that must agree — the npm name, the client bundle id,
+`PACKAGE_NAME`, the composition row, the locale namespace, the tab kind, and the **display identity**: the
+Plugin Manager title (`--title`, default: the bare package name), the tab/guide/command labels in all eight
+locales, and the README entry name. It drops the starter's own ROADMAP/CHANGELOG/provenance lines, its
+screenshots and the sections that only make sense in the template, refuses a non-empty target, and (with
+`--host-only`) removes the browser half and swaps in the Host-only build, Vitest and smoke configs.
+`test/scaffold.test.ts` pins both shapes, including "no template identity survives" and "every path the
+generated README lists exists".
 
 ## Rename it by hand (the five places that must agree)
 
-The script above does all five; this table is what it writes, for when you only need to change one.
+The script above does all five — plus the display identity (`locale/*.json`, the eight dictionaries, the README
+entry name). This table is what it writes, for when you only need to change one.
 
 | Place | What to change |
 |---|---|
@@ -105,6 +157,44 @@ The script above does all five; this table is what it writes, for when you only 
 | `src/client/index.tsx` | locale namespace `NS` |
 
 `test/assembly.test.ts` fails if these drift apart — that is the point.
+
+## Your first real feature
+
+The demo ships two methods: `describe` (unary) and `watch` (stream). Adding your own means touching five files,
+in this order — the type checker tells you when one is missing:
+
+| Step | File | What changes |
+|---|---|---|
+| 1 | `src/shared.ts` | the wire type; a second service namespace if you need one |
+| 2 | `src/host/remote.ts` | a public method marked `@Remote` (streams: `@Remote({ mode: 'stream' })`, returns an async iterable) |
+| 3 | `src/client/remote.ts` | one descriptor per method: strict codec, `cancellation: { parameter: 'signal' }`, `mode: 'stream'` for streams |
+| 4 | `src/client/index.tsx` → `panel.tsx` | expose the call through the slot entry's `inject` face, then render it |
+| 5 | `src/client/locales.ts` | the new labels in all eight dictionaries — the parity test fails otherwise |
+
+Two traps cost the most time: **`mode: 'stream'` is the only field that routes a call to the gateway's stream
+socket** (leave it out and a stream method answers as a unary RPC), and **the Host method's parameter names are
+parsed from source**, so they stay simple identifiers — no destructuring, no defaults, no rest parameters.
+
+Then prove it, in this order: `pnpm test` (logic), `pnpm typecheck` (descriptors and platform types),
+`pnpm build && pnpm smoke` (the bundle), the install ladder in [`docs/checklist.md`](docs/checklist.md) #23
+("it actually mounts"), and finally the browser once.
+
+## Which tests to keep, which to rewrite
+
+Most of the suite is a guard you keep forever; five files describe the demo and are supposed to go red when
+you replace it. That is a signal, not a regression.
+
+| File | Kind | What to do |
+|---|---|---|
+| `test/assembly.test.ts` | guard | keep — the five identity places must agree |
+| `test/locales.test.ts` | guard | keep — eight dictionaries, one key set, no placeholders |
+| `test/platform-contract.test.ts` | guard | keep — compiles the contribution shapes against published platform types |
+| `test/config.test.ts` | guard | keep unless you change `Config` |
+| `test/config-read.test.ts` | guard | keep — `.volatile()` fields must be read at call time |
+| `test/request.test.ts` | demo | rewrite with your own payload validation |
+| `test/host-service.test.ts` | demo | rewrite — asserts what `describe` and `watch` return |
+| `test/dom/panel.test.tsx` | demo | rewrite — renders the demo panel |
+| `test/scaffold.test.ts` | starter-only | does not travel into a generated package |
 
 ## Compatibility matrix
 

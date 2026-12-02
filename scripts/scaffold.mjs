@@ -9,8 +9,13 @@
  *
  * What it guarantees (the acceptance checks in ROADMAP.md):
  * - every identity string that must agree is rewritten: the npm name, the client
- *   bundle id, `PACKAGE_NAME`, the composition row, the locale namespace and the tab
- *   kind. `test/assembly.test.ts` fails in the generated package if one drifts;
+ *   bundle id, `PACKAGE_NAME`, the composition row, the locale namespace, the tab
+ *   kind, and the display identity (Plugin Manager title, tab/guide/command labels in
+ *   all eight locales, README entry name). `test/assembly.test.ts` and
+ *   `test/scaffold.test.ts` fail if one drifts;
+ * - the generated package speaks for itself: the template's screenshots, its
+ *   "start a new plugin from this one" section and its hardcoded case counts are gone
+ *   (`--screenshots` opts back into the images);
  * - `--host-only` produces a package with no browser half at all (no `src/client`,
  *   no `dsh.client`, no client build) plus a Host smoke check;
  * - `--verify` runs install + test + build + smoke inside the generated directory, so
@@ -37,7 +42,7 @@ const EXCLUDED_DIRS = new Set(['node_modules', 'lib', 'coverage', '.git', '.turb
 const EXCLUDED_FILES = new Set(['.DS_Store'])
 
 /** Files rewritten by the identity pass (missing ones are skipped). */
-const TEXT_EXTENSIONS = ['.md', '.json', '.ts', '.tsx', '.yml', '.yaml', '.mjs']
+const TEXT_EXTENSIONS = ['.md', '.json', '.ts', '.tsx', '.yml', '.yaml', '.mjs', '.js', '.html']
 
 /** Deleted outright in the host-only shape. */
 const HOST_ONLY_REMOVE = [
@@ -47,6 +52,37 @@ const HOST_ONLY_REMOVE = [
   'test/platform-contract.test.ts',
   'scripts/smoke-client.mjs',
 ]
+
+/**
+ * Dictionary keys whose value is the plugin's own name. They are rewritten in every
+ * locale: a generated package is called what you named it, not "Plugin starter".
+ */
+const DISPLAY_TITLE_KEYS = ['tab.title', 'guide.title', 'panel.heading', 'command.label']
+
+/**
+ * Dictionary keys whose value is a sentence. The template's own title is replaced
+ * inside them, leaving the sentence intact.
+ */
+const DISPLAY_PROSE_KEYS = ['guide.description', 'command.description']
+
+/** Where a generated README still describes generating *from* the template. */
+const STARTER_SECTION = {
+  'README.md': /## Start a new plugin from this one\n[\s\S]*?(?=\n## |\n*$)/u,
+  'README.zh.md': /## 从本模板生成新插件\n[\s\S]*?(?=\n## |\n*$)/u,
+}
+
+/** File-tree lines that describe the starter's own generator. */
+const STARTER_TREE_LINES = [
+  /^scripts\/scaffold\.mjs.*\n/mu,
+]
+
+/** File-tree lines for the template's screenshots; gone when the images are. */
+const SCREENSHOT_TREE_LINES = [
+  /^docs\/images\/.*\n/mu,
+]
+
+/** The template title tokens, replaced in generated prose (README, locale metadata). */
+const TITLE_TOKEN = /[\x20-\x7E]/u
 
 /** devDependencies only the browser half needs. */
 const CLIENT_ONLY_DEPS = [
@@ -62,11 +98,12 @@ const CLIENT_ONLY_DEPS = [
 
 /** Parse `--flag value` pairs and bare flags. */
 function parseArgs(argv) {
-  const options = { verify: false, hostOnly: false }
+  const options = { verify: false, hostOnly: false, screenshots: false }
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index]
     if (token === '--verify') { options.verify = true; continue }
     if (token === '--host-only') { options.hostOnly = true; continue }
+    if (token === '--screenshots') { options.screenshots = true; continue }
     if (token === '--name') { options.name = argv[++index]; continue }
     if (token === '--title') { options.title = argv[++index]; continue }
     if (token === '--out') { options.out = argv[++index]; continue }
@@ -150,6 +187,184 @@ async function rewriteIdentity(dir, { from, to }) {
     if (count > 0) report.set(relative, count)
   }
   return report
+}
+
+/** Escape a string for literal use inside a `RegExp`. */
+function escapeRe(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+}
+
+/** Escape a string for a single-quoted TypeScript literal. */
+function escapeLiteral(value) {
+  return value.replace(/\\/gu, '\\\\').replace(/'/gu, "\\'")
+}
+
+/**
+ * Read the display identity this starter ships, so the sweep below derives it from the
+ * source instead of hardcoding eight translations that would drift.
+ *
+ * @param dir - the repository being copied.
+ * @returns the template's title tokens and its prose dictionary entries.
+ */
+async function readSourceDisplay(dir) {
+  const titles = new Set()
+  const prose = new Map()
+  for (const locale of ['en', 'zh']) {
+    try {
+      const json = JSON.parse(await readFile(join(dir, 'locale', `${locale}.json`), 'utf8'))
+      if (typeof json?.meta?.title === 'string') titles.add(json.meta.title)
+    } catch {
+      // A missing locale file is one fewer token to sweep, not an error.
+    }
+  }
+  try {
+    const source = await readFile(join(dir, 'src/client/locales.ts'), 'utf8')
+    for (const key of DISPLAY_TITLE_KEYS) {
+      const pattern = new RegExp(`'${escapeRe(key)}':\\s*'([^'\\\\]*)'`, 'gu')
+      for (const match of source.matchAll(pattern)) titles.add(match[1])
+    }
+    for (const key of DISPLAY_PROSE_KEYS) {
+      const pattern = new RegExp(`'${escapeRe(key)}':\\s*'([^'\\\\]*)'`, 'gu')
+      const values = [...source.matchAll(pattern)].map((match) => match[1])
+      if (values.length > 0) prose.set(key, values)
+    }
+  } catch {
+    // No client dictionaries (a host-only source): the locale metadata is all there is.
+  }
+  return { titles: [...titles].filter((title) => title.length > 1), prose }
+}
+
+/** Replace template title tokens with the new display title (ASCII tokens ignore case). */
+function replaceTitleTokens(text, tokens, title) {
+  let out = text
+  for (const token of tokens) {
+    if (token === title) continue
+    if (!TITLE_TOKEN.test(token)) {
+      out = out.split(token).join(title)
+      continue
+    }
+    // `/starter` is a command name and `remote.starter` a service key: the display
+    // title must not swallow them, so a preceding `/`, `.` or `@` blocks the match.
+    out = out.replace(new RegExp(`(?<![/@.\\w-])${escapeRe(token)}`, 'giu'), title)
+  }
+  return out
+}
+
+/**
+ * Rewrite the display identity: Plugin Manager metadata, the tab/guide/command labels in
+ * all eight locales, and the template's own name inside generated prose.
+ *
+ * @param dir - the generated package.
+ * @param options - `title` is the human title the caller asked for.
+ * @returns the files that actually changed.
+ */
+async function rewriteDisplayIdentity(dir, { title }) {
+  const changed = []
+  const { titles: tokens, prose } = await readSourceDisplay(ROOT)
+
+  const dictionary = resolve(dir, 'src/client/locales.ts')
+  if (existsSync(dictionary)) {
+    let text = await readFile(dictionary, 'utf8')
+    for (const key of DISPLAY_TITLE_KEYS) {
+      const pattern = new RegExp(`('${escapeRe(key)}':\\s*)'(?:[^'\\\\]|\\\\.)*'`, 'gu')
+      text = text.replace(pattern, `$1'${escapeLiteral(title)}'`)
+    }
+    for (const values of prose.values()) {
+      for (const value of values) {
+        const next = replaceTitleTokens(value, tokens, title)
+        if (next !== value) text = text.split(`'${value}'`).join(`'${escapeLiteral(next)}'`)
+      }
+    }
+    await writeFile(dictionary, text)
+    changed.push('src/client/locales.ts')
+  }
+
+  for (const locale of ['en', 'zh']) {
+    const file = resolve(dir, 'locale', `${locale}.json`)
+    if (!existsSync(file)) continue
+    await editJson(file, (json) => {
+      if (typeof json?.meta?.title === 'string') json.meta.title = title
+      if (typeof json?.meta?.description === 'string') {
+        json.meta.description = replaceTitleTokens(json.meta.description, tokens, title)
+      }
+    })
+    changed.push(`locale/${locale}.json`)
+  }
+
+  for (const file of ['README.md', 'README.zh.md']) {
+    const path = resolve(dir, file)
+    if (!existsSync(path)) continue
+    const text = await readFile(path, 'utf8')
+    const next = replaceTitleTokens(text, tokens.filter((token) => token.length > 2), title)
+    if (next !== text) {
+      await writeFile(path, next)
+      changed.push(file)
+    }
+  }
+  return changed
+}
+
+/** Delete the template's screenshots and every reference to them. */
+async function stripScreenshots(dir) {
+  await rm(resolve(dir, 'docs/images'), { recursive: true, force: true })
+  const rules = {
+    'README.md': [
+      [/## Screenshots\n[\s\S]*?(?=\*\*What you get\*\*)/u, ''],
+      [/\n\(\[what that looks like\]\(#screenshots\)\)\./u, '.'],
+    ],
+    'README.zh.md': [
+      [/## 截图\n[\s\S]*?(?=\*\*你能拿到什么\*\*)/u, ''],
+      [/\(\[截图\]\(#截图\)\)/u, ''],
+    ],
+  }
+  for (const [file, replacements] of Object.entries(rules)) {
+    const path = resolve(dir, file)
+    if (!existsSync(path)) continue
+    let text = await readFile(path, 'utf8')
+    for (const [pattern, replacement] of replacements) text = text.replace(pattern, replacement)
+    await writeFile(path, text)
+  }
+}
+
+/** Count the cases a generated package still carries; the scaffold's own are dropped. */
+async function countCases(dir) {
+  let total = 0
+  for (const file of await listFiles(dir)) {
+    if (!/\.test\.[cm]?tsx?$/u.test(file)) continue
+    const body = await readFile(file, 'utf8')
+    total += [...body.matchAll(/(?:^|\n)[ \t]*(?:it|test)(?:\.(?:each|skip|todo|fails|concurrent))?\(/gu)].length
+  }
+  return total
+}
+
+/**
+ * Trim the generated README: the starter's own generator section, its file-tree line,
+ * and every hardcoded case count (the generated package carries fewer than the starter).
+ *
+ * @param dir - the generated package.
+ * @param options - `screenshots` keeps the screenshot tree line when images were kept.
+ */
+async function trimGeneratedReadme(dir, { screenshots }) {
+  const cases = await countCases(dir)
+  for (const [file, section] of Object.entries(STARTER_SECTION)) {
+    const path = resolve(dir, file)
+    if (!existsSync(path)) continue
+    let text = await readFile(path, 'utf8')
+    text = text.replace(section, '')
+    for (const line of STARTER_TREE_LINES) text = text.replace(line, '')
+    if (!screenshots) for (const line of SCREENSHOT_TREE_LINES) text = text.replace(line, '')
+    text = text.replace(/(^test\/\s+)\d+(?= unit \+ DOM \+ contract cases)/mu, `$1${cases}`)
+    text = text.replace(/(# )\d+(?= cases: locales)/u, `$1${cases}`)
+    text = text.replace(/(^test\/\s+)\d+(?= 个单元 \+ DOM \+ 契约用例)/mu, `$1${cases}`)
+    text = text.replace(/(# )\d+(?= 个用例:语言)/u, `$1${cases}`)
+    // Table rows that describe a file this shape did not copy (the demo tests a
+    // host-only package does not have, the scaffold's own guard test) would be lies.
+    text = text.split('\n').filter((line) => {
+      const row = /^\| `((?:test|scripts|docs)\/[^`]+)`/u.exec(line)
+      return row === null || existsSync(resolve(dir, row[1]))
+    }).join('\n')
+    await writeFile(path, text)
+  }
 }
 
 /**
@@ -359,6 +574,8 @@ async function makeHostOnly(dir, { name, title }) {
 
   // The README describes the two halves; a host-only package has one. Replace the
   // file tree and drop the browser bullets rather than leaving a lying document.
+  // The screenshots show a browser tab, so the images go for this shape too.
+  await stripScreenshots(dir)
   for (const file of ['README.md', 'README.zh.md']) {
     const path = resolve(dir, file)
     if (!existsSync(path)) continue
@@ -377,11 +594,12 @@ scripts/smoke-host.mjs
 cordis.patch.yml      composition row
 tsdown.config.ts      host (ESM) build
 \`\`\``)
-    text = text.replace(/^- \*\*Both halves wired for real work\*\*[\s\S]*?\n\n/u,
-      '- **Host only** — one Host entry with `Config` (live-editable, persisted) and a Typert Remote service; no browser half, no client bundle.\n\n')
+    text = text.replace(/^- \*\*Both halves wired for real work\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **Host only** — one Host entry with `Config` (live-editable, persisted) and a Typert Remote service; no browser half, no client bundle.')
     // The Chinese README is generated from its own copy, not translated at build time.
-    text = text.replace(/^- \*\*两半都接好[\s\S]*?\n\n/u,
-      '- **只有 Host 半区** — 一个带 `Config`(可热改、持久化)的 Host 入口和一个 Typert Remote 服务;没有浏览器端,也没有 client bundle。\n\n')
+    text = text.replace(/^- \*\*两半都接好[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **只有 Host 半区** — 一个带 `Config`(可热改、持久化)的 Host 入口和一个 Typert Remote 服务;没有浏览器端,也没有 client bundle。')
+    // The screenshots show a browser tab; `docs/images` is dropped for this shape.
     // Remaining sections describe the two-half starter; say so instead of rewriting prose.
     const banner = '> **Host-only variant.** This package has no browser half: ignore the client-bundle sections below.\n\n'
     text = text.replace(/^(# [^\n]*\n\n)/u, `$1${banner}`)
@@ -409,12 +627,15 @@ async function verify(dir) {
 async function main() {
   const options = parseArgs(process.argv.slice(2))
   if (options.help || options.name === undefined || options.out === undefined) {
-    console.log(`Usage: node scripts/scaffold.mjs <out-dir> --name @scope/name [--title "Display title"] [--host-only] [--verify]
+    console.log(`Usage: node scripts/scaffold.mjs <out-dir> --name @scope/name [--title "Display title"] [--host-only] [--screenshots] [--verify]
 
   <out-dir>        empty or nonexistent directory to generate into
   --name           the new npm package name (also drives the locale namespace and tab kind)
-  --title          human title used in generated docs (default: the bare package name)
+  --title          human title written into the Plugin Manager metadata and every locale label
+                   (default: the bare package name)
   --host-only      generate a Host-only plugin: no src/client, no dsh.client, no client build
+  --screenshots    keep the template's docs/images and the README section that embeds them;
+                   off by default, because those pictures show the template's own tab
   --verify         run pnpm install/test/typecheck/build/smoke in the generated directory`)
     process.exit(options.help ? 0 : 1)
   }
@@ -443,11 +664,13 @@ async function main() {
 
   const rewritten = await rewriteIdentity(out, { from: current, to: options.name })
 
-  // A generated package must not point at the starter's repository.
+  // A generated package must not point at the starter's repository, and must not keep
+  // a script whose file did not travel.
   await editJson(resolve(out, 'package.json'), (manifest) => {
     delete manifest.repository
     delete manifest.homepage
     delete manifest.bugs
+    delete manifest.scripts?.scaffold
     manifest.description = options.hostOnly
       ? `${title} — Host-only DSH plugin (no browser half).`
       : `${title} — DSH plugin built from the starter template.`
@@ -456,11 +679,17 @@ async function main() {
   await scrubOrigin(out)
   await dropStarterDocs(out)
   if (options.hostOnly) await makeHostOnly(out, { name: options.name, title })
+  else if (!options.screenshots) await stripScreenshots(out)
+  await trimGeneratedReadme(out, { screenshots: !options.hostOnly && options.screenshots })
+  const display = await rewriteDisplayIdentity(out, { title })
 
   const touched = [...rewritten.keys()].sort()
   console.log(`generated ${options.name} in ${out}`)
-  console.log(`  shape: ${options.hostOnly ? 'host-only' : 'host + browser'}`)
+  console.log(`  shape: ${options.hostOnly ? 'host-only' : 'host + browser'}${options.screenshots && !options.hostOnly ? ' (template screenshots kept)' : ''}`)
+  console.log(`  title: ${title}`)
   console.log(`  identity rewritten in ${touched.length} file(s): ${touched.join(', ')}`)
+  console.log(`  display identity written in ${display.length} file(s): ${display.join(', ')}`)
+  console.log(`  screenshots: ${options.hostOnly || options.screenshots ? (options.hostOnly ? 'removed (host-only)' : 'kept') : 'removed'}`)
 
   if (options.verify) {
     console.log('verifying:')

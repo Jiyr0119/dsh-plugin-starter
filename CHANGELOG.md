@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.5.0] — 未发布 / Unreleased
+
+### 新增 Added
+
+- **生成物不再顶着模板的身份(display identity)** — 以前 `--title` 只写进 `package.json` 的 description,
+  生成包的插件管理标题仍是 "Plugin starter",八种语言的 tab/引导页/命令文案、README 入口名也全是模板的。
+  现在 `rewriteIdentity` 之后还有一遍展示身份 sweep:插件管理 `meta.title`/`meta.description`、`src/client/locales.ts`
+  里 `tab.title`/`guide.title`/`panel.heading`/`command.label` 的八种语言值、以及 README 里的入口名,
+  全部改成 `--title`(缺省为裸包名)。命令名 `/starter` 与服务键 `remote.starter` 有意保留 —— 它们是代码标识符,
+  不是展示串。
+- **模板截图不再跟着生成包走** — 全量形态默认删除 `docs/images`、README 的 `## Screenshots`/`## 截图` 章节
+  和指向它的链接(与 `ROADMAP.md` 的非目标一致:生成包里的图必须属于生成包)。需要示例图时显式 `--screenshots`。
+- **生成 README 不再说谎** — 删掉只在模板里成立的「从本模板生成新插件」章节与 `scripts/scaffold.mjs` 文件树行;
+  用例数不再硬编码,改由生成包内真实存在的测试文件推导(模板 54 → 生成包 48);「哪些测试要留」表里
+  指向本形态未复制文件的整行会被删除;`package.json` 的 `scaffold` 脚本一并移除。
+- **`pnpm preflight`** — 安装层预检:把 `DSH_HOME` 指到临时目录,`dsh plugin add -w file:$PWD` 之后断言
+  `--dump-config` 里出现本包的行(即 `docs/checklist.md` #1–#3、#23 要求的人工步骤)。本地实测 1.8s,不碰真实 profile。
+  配套 `.github/workflows/preflight.yml` 先做**非阻塞**探针(需网络装 DSH CLI,不该让模板的 CI 一开始就红):
+  连续两次绿之后再并入 `ci.yml`。
+- **双语黄金路径文档** — 「开始之前」前置条件表(Node ≥ 22 / pnpm / DSH 0.2.2-rc.5,以及"先 build 再 add"、
+  `DSH_HOME` 隔离);「你的第一个真功能」五步配方(shared → host → descriptor → inject 面 → 八语言);
+  「哪些测试要留,哪些要重写」表(护栏 vs 示例)。
+- **英文踩坑摘要** — `docs/checklist.en.md`:只收"不报错、不生效、形状不对"的那些条,统一
+  「症状 → 原因 → 做法 → 本仓库的守卫」。
+
+### 修复 Fixed
+
+- **`ROADMAP.md` 版本号自相矛盾** — 基线仍写 v0.2.0,已发布表里 0.4.0(兼容矩阵)与 0.3.0 顺序颠倒,
+  而「下一步」仍叫「0.4 — 截图与视觉回归」。现在:基线 v0.4.0、0.3.0 标注未单独发布、
+  Next 拆成 `0.6 capture`(带三条开工闸门)与 `0.7 regression`(只写触发条件)。
+  另加一条治理规则:进「下一步」必须能指向 checklist 里的一条真实坑或一条可复现的结构缺陷。
+- **中英规则条数不一致** — 英文 10 条、中文只有 8 条(缺"闭包状态"与"取消端到端")。中文补齐,
+  并新增 `test/docs.test.ts` 守住两边编号与条数一致,防止再漂。
+- **生成包 README 断链** — 引用 `scripts/scaffold.mjs`、`test/scaffold.test.ts` 与 `docs/images/`,
+  而这些在生成包里已被删除;现在按"文件不存在就删掉描述它的行"处理。
+
+### 测试 Tests
+
+- 48 → 54 个用例:新增 `test/docs.test.ts`(4 条:规则编号对齐、黄金路径章节、英文摘要、链接可达)与
+  `test/scaffold.test.ts` 的 2 条生成物断言(展示身份/无模板截图/文件树路径真实/用例数真实),
+  原有 host-only 与身份改写断言保持。
+
+### 文档 Docs
+
+- **README 截图** — 两份 README 各加三张实拍图(右侧栏引导页里的入口、流式接收中、取消之后),中英文界面各一套,
+  放在 `docs/images/`(WebP,总量 ~270KB)。截图用一份临时 profile 装上本包、在 DSH `0.2.2-rc.5` 里跑出来,
+  不是手绘示意图。
+- **`--host-only` 生成的包不再带这些图** — `docs/images` 进 `HOST_ONLY_REMOVE`,README 的截图章节和两条指向
+  它的链接一起删掉;同时修掉一个旧 bug:替换「两半都接好」那条 bullet 的正则缺 `m` 标志,所以它一直没生效。
+  (0.5.0 起全量形态也默认不带 —— 见上。)
+
 ## [0.4.0] - 2026-12-01
 
 ### 新增 Added
