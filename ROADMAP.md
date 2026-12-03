@@ -1,6 +1,6 @@
 # Roadmap
 
-> 基线:**v0.5.0(npm `latest`)** · 工作区:**v0.6.0(未发布)** · 目标平台:**DSH 0.2.2-rc.5**
+> 基线:**v0.6.0(npm `latest`)** · 目标平台:**DSH 0.2.2-rc.5**
 
 本文件只写**已经核对过平台能力**的条目:每条都注明依据与验收条件,不为了加功能而加功能。
 This roadmap lists work grounded in verified platform capabilities, with an acceptance check per item.
@@ -23,33 +23,16 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 | 0.4.0 | 兼容矩阵:`.github/workflows/compat.yml` 按 `pinned / next / alpha` 三条腿自动跑 typecheck+build+test+smoke,`scripts/compat.mjs` 从 DSH 包自身的 cordis peer 推导配对 |
 | 0.3.0 | 面板从「输入名字→问好」换成 Host 快照 + 可取消流式探针;插件管理展示元数据;`scripts/scaffold.mjs` 一条命令生成全量或 host-only 包。**未单独发布**:内容随 0.4.0 上线 |
 | 0.5.0 | 生成即自洽:展示身份 sweep(`--title` 进插件管理元数据与 8 语言标签)、全量形态默认不继承模板截图、生成 README 不再引用已删文件/不再谎报用例数、生成包拥有自己的 `remote.<ns>` 与 `/<command>`;双语黄金路径与英文踩坑摘要;`pnpm preflight` 安装层预检并阻塞 CI;测试 48→55 |
+| 0.6.0 | 教得对:面板状态机(首开退避重试、phase 进 live region、失败只报一次且贴着失败卡、卡片内加载态)、生成物自洽(去掉 `'Starter'` 字面量、命令描述不再嵌标题、命名空间/命令按 scope 派生、文档无悬空引用)、质量网(正常形态 Host 产物冒烟、`check:build`、#12/#22/#24/#10 守卫、CHANGELOG 与版本一致性断言);测试 55→72 |
 
 ## 2. 下一步 / Next
-
-### 0.6 — 教得对:参考实现不再静默误导 · 进行中(工作区)
-
-依据:下面每一条都是**代码里可复现的结构缺陷**或 README 与表格的自相矛盾,不是"感觉可以更好"。
-面板问题的用户侧证据来自代码本身(`keepMounted` 恢复、live region 挂错位置、失败前缀重复),
-生成物问题来自 `/tmp` 生成探针(实测:`'Starter'` 字面量残留、8 语言病句、悬空脚本引用)。
-
-**范围**
-- 面板状态机:首开竞态按退避自动重试;phase 进 live region、`aria-busy` 只控 running;失败只报一次且贴近
-  失败的那张卡;首帧有卡片内加载态;刷新成功清掉残留的 failed 阶段。
-- 生成物自洽:`TabTitle` 去掉 `'Starter'` 字面量;命令描述不再嵌入标题(8 语言);命名空间与命令名按
-  scope 派生(`@a/todo-panel` 与 `@b/todo.panel` 不再撞 `todoPanel`);生成包文档不再悬空。
-- 质量网:正常形态补 Host 产物冒烟(`lib/index.js`);`check:build` 断言 exports 产物存在;
-  `test/guards.test.ts` 守 checklist #12 / #22 / #24 / #10;docs 测试守 CHANGELOG 与当前版本一致。
-- 文档:README「三个文件描述示例」与表格一致、类型检查承诺改准、改名表补齐展示身份。
-
-**验收**:每个新断言先写一条会失败的用例;`test / typecheck / build / check:build / smoke / preflight` 全绿;
-守卫逐条做"故意破坏必须红"的演练;生成两种形态各跑一次 `--verify`。
 
 ### 0.7 — 确定性截图捕获(capture)· 规模 M
 
 `dsh-workspace-explorer` 的 `tools/screenshot/` 表明:用真实组件 + 固定 fixture 渲染可以得到可复现的 PNG。
 把它搬进模板,让新插件第一天就有自己的截图。本仓库当前**零截图基础**(无 `tools/`、无 playwright、
 `smoke-client.mjs` 只调 `apply()` 不渲染),兄弟仓的"三次 sha256 一致"只是文字声明、无基线与 CI,且两仓 CSS
-都没有 `font-family`,跨 OS 像素确定性未证明 —— 所以它排在 0.6 之后:先修可见行为,再一次性拍图,避免重拍两轮。
+都没有 `font-family`,跨 OS 像素确定性未证明 —— 所以它排在 0.6 之后:0.6 已经把可见行为修完,现在可以一次性拍图,不用重拍两轮。
 
 **开工条件(不是重复确认,而是两条决策 + 一条完成判据 + 一条豁免)**
 1. **决策:格式与打包**。现有 README 是 webp,兄弟仓 capture 只产 PNG,两仓都没有编码步骤入仓。选定一种,
