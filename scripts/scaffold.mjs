@@ -50,6 +50,8 @@ const HOST_ONLY_REMOVE = [
   'test/dom',
   'test/locales.test.ts',
   'test/platform-contract.test.ts',
+  // Drives the browser entry, which this shape does not have.
+  'test/guards.test.ts',
   'scripts/smoke-client.mjs',
 ]
 
@@ -363,17 +365,39 @@ async function trimGeneratedReadme(dir, { screenshots }) {
       const row = /^\| `((?:test|scripts|docs)\/[^`]+)`/u.exec(line)
       return row === null || existsSync(resolve(dir, row[1]))
     }).join('\n')
+    // Dropping a row changes how many files describe the demo; the sentence above the
+    // table has to say the new number, or the generated README contradicts itself.
+    const WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+    const NUMERAL = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十']
+    const demoRows = [...text.matchAll(/^\| `test\/[^`]+` \| demo \|/gmu)].length
+    const demoRowsZh = [...text.matchAll(/^\| `test\/[^`]+` \| 示例 \|/gmu)].length
+    text = text.replace(/(\b)(?:one|two|three|four|five|six|seven|eight|nine|ten)( files describe the demo)/u,
+      `$1${WORD[demoRows] ?? String(demoRows)}$2`)
+    text = text.replace(/([零一两三四五六七八九十])个文件描述的是示例/u,
+      `${NUMERAL[demoRowsZh] ?? String(demoRowsZh)}个文件描述的是示例`)
     await writeFile(path, text)
   }
 }
 
 /**
- * A camelCase identifier from a bare package name: `todo-panel` → `todoPanel`.
+ * The package name without `@`, with the scope folded in: `@acme/todo-panel` →
+ * `acme-todo-panel`, `todo-panel` → `todo-panel`.
+ *
+ * The scope has to participate: `@a/todo-panel` and `@b/todo.panel` both reduce to
+ * `todo-panel`/`todo.panel`, and two plugins that share a Remote namespace or a slash
+ * command collide at runtime.
+ */
+function qualifiedName(name) {
+  return name.replace(/^@/u, '').replace(/\//u, '-').toLowerCase()
+}
+
+/**
+ * A camelCase identifier from a package name: `@acme/todo-panel` → `acmeTodoPanel`.
  * The Remote namespace has to be a plain identifier, because the client reaches it as
  * `ctx.remote.<namespace>`.
  */
-function identifierName(bare) {
-  const words = bare.split(/[^A-Za-z0-9]+/u).filter((word) => word.length > 0)
+function identifierName(name) {
+  const words = qualifiedName(name).split(/[^A-Za-z0-9]+/u).filter((word) => word.length > 0)
   const joined = words
     .map((word, index) => (index === 0
       ? word.toLowerCase()
@@ -581,39 +605,6 @@ export default defineConfig({
 })
 `
 
-/** The host-only smoke check: load the built bundle and run `apply()` for real. */
-const HOST_ONLY_SMOKE = `/**
- * Post-build smoke check for a host-only bundle.
- *
- * It answers the two questions a build cannot:
- * 1. does \`lib/index.js\` load as ESM with the plugin shape the Loader expects?
- * 2. does \`apply()\` run against a real Cordis context without throwing?
- *
- * It is not a replacement for installing into a profile; it catches the wiring
- * mistakes that would otherwise only show up as "the plugin row stays inactive".
- */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { Context } from '@deepseek-ai/cordis'
-
-const root = resolve(import.meta.dirname, '..')
-const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-const module_ = await import(pathToFileURL(resolve(root, 'lib/index.js')).href)
-const plugin = module_.default
-
-if (typeof plugin !== 'object' || plugin === null || typeof plugin.apply !== 'function') {
-  throw new Error('lib/index.js must default-export { apply } (or a service class)')
-}
-if (typeof module_.Config !== 'function') {
-  throw new Error('lib/index.js must export Config when apply() takes settings')
-}
-
-const ctx = new Context()
-plugin.apply(ctx, module_.Config({}))
-console.log(\`ok: \${manifest.name} host bundle loads, Config resolves, and apply() ran on a Cordis context\`)
-`
-
 /** Rewrite one JSON file with a mutator. */
 async function editJson(file, mutate) {
   const value = JSON.parse(await readFile(file, 'utf8'))
@@ -636,7 +627,6 @@ async function makeHostOnly(dir, { name, title }) {
 
   await writeFile(resolve(dir, 'tsdown.config.ts'), HOST_ONLY_TSDWN(name))
   await writeFile(resolve(dir, 'vitest.config.ts'), HOST_ONLY_VITEST)
-  await writeFile(resolve(dir, 'scripts/smoke-host.mjs'), HOST_ONLY_SMOKE)
 
   // The README describes the two halves; a host-only package has one. Replace the
   // file tree and drop the browser bullets rather than leaving a lying document.
@@ -733,10 +723,9 @@ async function main() {
   // The Remote namespace and the slash command travel with the package: two plugins
   // generated from this template must not both answer as `remote.starter` / `/starter`.
   const source = await readSourceNamespace(ROOT)
-  const namespace = identifierName(bareName(options.name))
-  const names = await rewriteNamespace(out, {
-    from: source.namespace, to: namespace, command: bareName(options.name),
-  })
+  const namespace = identifierName(options.name)
+  const command = qualifiedName(options.name)
+  const names = await rewriteNamespace(out, { from: source.namespace, to: namespace, command })
 
   // A generated package must not point at the starter's repository, and must not keep
   // a script whose file did not travel.
@@ -763,7 +752,7 @@ async function main() {
   console.log(`  title: ${title}`)
   console.log(`  identity rewritten in ${touched.length} file(s): ${touched.join(', ')}`)
   console.log(`  display identity written in ${display.length} file(s): ${display.join(', ')}`)
-  console.log(`  service identity: remote.${namespace} / /${bareName(options.name)} (${names.length} file(s))`)
+  console.log(`  service identity: remote.${namespace} / /${command} (${names.length} file(s))`)
   console.log(`  screenshots: ${options.hostOnly || options.screenshots ? (options.hostOnly ? 'removed (host-only)' : 'kept') : 'removed'}`)
 
   if (options.verify) {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Panel } from '../../src/client/panel'
 import type { DescribeOutcome } from '../../src/client/remote'
@@ -35,6 +35,11 @@ const endless = async function * (_request: unknown, signal: AbortSignal): Async
 }
 
 const never = async function * (): AsyncIterable<WatchTick> {}
+
+/** A stream that fails as soon as it is opened, with a coded error. */
+const failing = async function * (): AsyncIterable<WatchTick> {
+  throw Object.assign(new Error('stream refused'), { code: 'local-error' })
+}
 
 describe('Panel', () => {
   it('loads a Host snapshot as soon as it renders', async () => {
@@ -102,8 +107,87 @@ describe('Panel', () => {
     expect(await screen.findByText(/panel\.watch\.cancelled/u)).not.toBeNull()
   })
 
+  // U1: a Remote that is still mounting is a transient state, not an error.
+  it('retries a transient no-remote instead of showing an error', async () => {
+    let call = 0
+    const describeHost = vi.fn(async () => {
+      call += 1
+      return call === 1 ? { ok: false as const, code: 'no-remote', error: 'not mounted' } : ok()
+    })
+    render(<Panel t={t} describe={describeHost} watch={never} retryDelaysMs={[0]} />)
+
+    expect(await screen.findByText('22.0.0')).not.toBeNull()
+    expect(screen.queryByText(/panel\.error\.noRemote/u)).toBeNull()
+    expect(describeHost).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the error only after the retry budget is exhausted', async () => {
+    const describeHost = vi.fn(async () => ({ ok: false as const, code: 'no-remote', error: 'not mounted' }))
+    render(<Panel t={t} describe={describeHost} watch={never} retryDelaysMs={[0, 0]} />)
+
+    expect(await screen.findByText(/panel\.error\.noRemote/u)).not.toBeNull()
+    expect(describeHost).toHaveBeenCalledTimes(3)
+    expect(screen.queryByText(/not mounted/u)).toBeNull()
+  })
+
+  // U2: the phase is the one thing a screen reader must hear; ticks must stay quiet.
+  it('announces done and cancelled through the status region', async () => {
+    const ticks = [{ index: 1, at: '2026-01-01T01:00:00.000Z' }]
+    render(<Panel t={t} describe={async () => ok()} watch={finite(ticks)} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'panel.watch.start' }))
+    const status = await screen.findByRole('status')
+    expect(await within(status).findByText(/panel\.watch\.done/u)).not.toBeNull()
+
+    // Running holds the announcement back; settled releases it.
+    const busyWhileIdle = status.getAttribute('aria-busy')
+    expect(busyWhileIdle).toBe('false')
+  })
+
+  it('keeps aria-busy on while the stream is running', async () => {
+    render(<Panel t={t} describe={async () => ok()} watch={endless as never} />)
+    fireEvent.click(screen.getByRole('button', { name: 'panel.watch.start' }))
+
+    const status = screen.getByRole('status')
+    await waitFor(() => expect(status.getAttribute('aria-busy')).toBe('true'))
+  })
+
+  // U3: one prefix, one place — and no ghost "failed" line after a good refresh.
+  it('reports a stream failure once and clears it on refresh', async () => {
+    const describeHost = vi.fn(async () => ok())
+    render(<Panel t={t} describe={describeHost} watch={failing as never} />)
+    await screen.findByText('22.0.0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'panel.watch.start' }))
+    expect(await screen.findByText(/panel\.error panel\.error\.local/u)).not.toBeNull()
+    // The failed phase line carries no second "Call failed:".
+    expect(screen.queryByText('panel.error')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'panel.refresh' }))
+    await waitFor(() => expect(describeHost).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('panel.error')).toBeNull()
+  })
+
+  // U4: the empty card says it is loading, and a failed snapshot reports inside its card.
+  it('shows an in-card loading line before the first snapshot arrives', async () => {
+    render(<Panel t={t} describe={() => new Promise(() => {})} watch={never} />)
+
+    const host = screen.getByRole('region', { name: 'panel.section.host' })
+    // The card itself carries the loading line, not only the refresh button.
+    expect(within(host).getAllByText('panel.loading')).toHaveLength(2)
+  })
+
+  it('reports a failed snapshot inside the host block', async () => {
+    render(<Panel t={t} describe={async () => ({ ok: false as const, code: 'host-refused', error: 'boom' })} watch={never} retryDelaysMs={[]} />)
+
+    const host = screen.getByRole('region', { name: 'panel.section.host' })
+    expect(await within(host).findByText(/boom/u)).not.toBeNull()
+    const stream = screen.getByRole('region', { name: 'panel.section.stream' })
+    expect(within(stream).queryByText(/boom/u)).toBeNull()
+  })
+
   it('localizes a failure instead of printing the raw diagnostic', async () => {
-    render(<Panel t={t} describe={async () => ({ ok: false, code: 'no-remote', error: 'not mounted' })} watch={never} />)
+    render(<Panel t={t} describe={async () => ({ ok: false, code: 'no-remote', error: 'not mounted' })} watch={never} retryDelaysMs={[]} />)
 
     expect(await screen.findByText(/panel\.error\.noRemote/u)).not.toBeNull()
     expect(screen.queryByText(/not mounted/u)).toBeNull()

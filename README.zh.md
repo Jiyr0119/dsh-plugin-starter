@@ -49,7 +49,7 @@ src/
   client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 55 个单元 + DOM + 契约用例
+test/                 72 个单元 + DOM + 契约用例
 locale/{en,zh}.json   插件管理的标题/描述
 icon.svg              以 ./icon 导出
 docs/images/          README 截图(en + zh)
@@ -78,7 +78,7 @@ tsdown.config.ts      Host(ESM)+ Client(CJS 闭包)构建
 
 ```bash
 pnpm install
-pnpm test        # 55 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
+pnpm test        # 72 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
@@ -130,11 +130,11 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 章节;拒绝非空目标目录;`--host-only` 还会删掉浏览器半区,并把构建、Vitest、冒烟配置换成 Host-only 版本。
 `test/scaffold.test.ts` 守住两种形态,包括"没有模板身份残留"和"生成 README 列出的每个路径都存在"。
 
-## 改名(必须一起改的五个地方)
+## 改名
 
-上面的脚本会一次改完这五处 —— 外加展示身份(`locale/*.json`、八本词典、README 入口名)与服务身份:
-生成的包用自己的 `remote.<名字>` 命名空间和 `/<名字>` 命令,所以两个用本模板生成的插件不会互相抢键。
-这张表是它写了什么,供你只改其中一处时对照。
+这些位置必须一致。生成的包已经一次性写好全部,并且使用自己的 `remote.<名字>` 命名空间和 `/<名字>` 命令,
+所以两个用本模板生成的插件不会互相抢键。这张表供你只改其中一处时对照 —— 没有哪一项只是装饰:
+身份一旦漂移,`test/assembly.test.ts` 会失败;词典掉队,语言对齐测试会失败。
 
 | 位置 | 改什么 |
 |---|---|
@@ -143,13 +143,14 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 | `src/shared.ts` | `PACKAGE_NAME`、`TAB_KIND`、`STARTER_NAMESPACE`(`remote.<ns>` 服务键)与 `COMMAND_NAME`(`/命令`,全局唯一) |
 | `cordis.patch.yml` | 行的 `id`、带引号的 `name` |
 | `src/client/index.tsx` | 语言命名空间 `NS` |
-
-一旦这几处漂移,`test/assembly.test.ts` 会失败 —— 这正是它的用途。
+| `locale/en.json`、`locale/zh.json` | `meta.title` / `meta.description` —— 插件管理不激活就要读的展示元数据 |
+| `src/client/locales.ts` | `tab.title`、`guide.title`、`panel.heading`、`command.label`,八本词典都要改 |
+| `README.md`、`README.zh.md` | 标题与快速开始里的入口名 |
 
 ## 你的第一个真功能
 
-示例自带两个方法:`describe`(一元)和 `watch`(流)。加自己的功能要动五个文件,按这个顺序改 ——
-类型检查会告诉你漏了哪一处:
+示例自带两个方法:`describe`(一元)和 `watch`(流)。加自己的功能要动五个文件,按这个顺序改。
+漏了 wire 类型或 descriptor 会被 typecheck 抓住,漏了文案会被语言对齐测试抓住:
 
 | 步骤 | 文件 | 改什么 |
 |---|---|---|
@@ -169,7 +170,7 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 
 ## 哪些测试要留,哪些要重写
 
-大部分用例是永远保留的护栏;有五个文件描述的是示例本身,你替换示例时它们本来就该变红 ——
+大部分用例是永远保留的护栏;有三个文件描述的是示例本身,你替换示例时它们本来就该变红 ——
 那是信号,不是回归。
 
 | 文件 | 性质 | 怎么处理 |
@@ -182,6 +183,9 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 | `test/request.test.ts` | 示例 | 按你自己的入参校验重写 |
 | `test/host-service.test.ts` | 示例 | 重写 —— 断言的是 `describe`/`watch` 的返回 |
 | `test/dom/panel.test.tsx` | 示例 | 重写 —— 渲染的是示例面板 |
+| `test/guards.test.ts` | 护栏 | 保留 —— 槽位 disposer、`apply()` 不许抛出 |
+| `test/static-guards.test.ts` | 护栏 | 保留 —— 不许字面量颜色、`shared.ts` 不许浏览器全局 |
+| `test/docs.test.ts` | 护栏 | 保留 —— 两份 README 与 CHANGELOG 不许漂移 |
 | `test/scaffold.test.ts` | 仅模板 | 不会进入生成的包 |
 
 ## 兼容矩阵

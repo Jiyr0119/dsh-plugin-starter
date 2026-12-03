@@ -25,7 +25,10 @@ jobs:
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm build
-      # Loads the built bundle, asserts its id, and calls apply() against a stub context.
+      # The manifest promises files the build must produce (`lib/types` disappears if
+      # tsdown cleans after tsc); a missing export is invisible to npm until install.
+      - run: pnpm run check:build
+      # Loads both built bundles and calls apply() against a stub context.
       - run: pnpm smoke
       # Install-layer preflight: needs the DSH CLI from the registry and a writable
       # profile. It was a separate, non-blocking workflow until it had been green twice

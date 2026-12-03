@@ -56,7 +56,7 @@ src/
   client/panel.tsx    snapshot + cancellable probe (DOM tested)
   client/remote.ts    handwritten descriptors: unary + stream ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 55 unit + DOM + contract cases
+test/                 72 unit + DOM + contract cases
 locale/{en,zh}.json   Plugin Manager title/description
 icon.svg              exported as ./icon
 docs/images/          README screenshots (en + zh)
@@ -87,7 +87,7 @@ real profile.
 
 ```bash
 pnpm install
-pnpm test        # 55 cases: locales, request, config, host service, assembly, platform contract, DOM
+pnpm test        # 72 cases: locales, request, config, host service, assembly, platform contract, DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -143,12 +143,12 @@ screenshots and the sections that only make sense in the template, refuses a non
 `test/scaffold.test.ts` pins both shapes, including "no template identity survives" and "every path the
 generated README lists exists".
 
-## Rename it by hand (the five places that must agree)
+## Rename it by hand
 
-The script above does all five — plus the display identity (`locale/*.json`, the eight dictionaries, the README
-entry name) and the service identity: a generated package answers on its own `remote.<name>` namespace and
-`/<name>` command, so two plugins generated from this template do not collide. This table is what it writes, for
-when you only need to change one.
+These are the places that must agree. A generated package has already written all of them, and it answers on its
+own `remote.<name>` namespace and `/<name>` command, so two plugins generated from this template do not collide.
+This table is for when you only need to change one — none of it is cosmetic: `test/assembly.test.ts` fails when
+the identity drifts, and the locale parity test fails when a dictionary falls behind.
 
 | Place | What to change |
 |---|---|
@@ -157,13 +157,15 @@ when you only need to change one.
 | `src/shared.ts` | `PACKAGE_NAME`, `TAB_KIND`, `STARTER_NAMESPACE` (the `remote.<ns>` service key) and `COMMAND_NAME` (the `/command`, unique across contributions) |
 | `cordis.patch.yml` | row `id`, quoted `name` |
 | `src/client/index.tsx` | locale namespace `NS` |
-
-`test/assembly.test.ts` fails if these drift apart — that is the point.
+| `locale/en.json`, `locale/zh.json` | `meta.title` / `meta.description` — what Plugin Manager shows without activating |
+| `src/client/locales.ts` | `tab.title`, `guide.title`, `panel.heading`, `command.label` in all eight dictionaries |
+| `README.md`, `README.zh.md` | the title and the entry name in Quick start |
 
 ## Your first real feature
 
 The demo ships two methods: `describe` (unary) and `watch` (stream). Adding your own means touching five files,
-in this order — the type checker tells you when one is missing:
+in this order. The type checker catches a missing wire type or descriptor; the locale parity test catches a
+missing label:
 
 | Step | File | What changes |
 |---|---|---|
@@ -183,7 +185,7 @@ Then prove it, in this order: `pnpm test` (logic), `pnpm typecheck` (descriptors
 
 ## Which tests to keep, which to rewrite
 
-Most of the suite is a guard you keep forever; five files describe the demo and are supposed to go red when
+Most of the suite is a guard you keep forever; three files describe the demo and are supposed to go red when
 you replace it. That is a signal, not a regression.
 
 | File | Kind | What to do |
@@ -196,6 +198,9 @@ you replace it. That is a signal, not a regression.
 | `test/request.test.ts` | demo | rewrite with your own payload validation |
 | `test/host-service.test.ts` | demo | rewrite — asserts what `describe` and `watch` return |
 | `test/dom/panel.test.tsx` | demo | rewrite — renders the demo panel |
+| `test/guards.test.ts` | guard | keep — slot disposers, `apply()` never throws |
+| `test/static-guards.test.ts` | guard | keep — no literal colours, no browser globals in `shared.ts` |
+| `test/docs.test.ts` | guard | keep — the two READMEs and the changelog stay in step |
 | `test/scaffold.test.ts` | starter-only | does not travel into a generated package |
 
 ## Compatibility matrix

@@ -1,6 +1,53 @@
 # Changelog
 
-## [0.5.0] — 未发布 / Unreleased
+## [0.6.0] — 未发布 / Unreleased
+
+主题:**参考实现要"教得对"**。这一版不加新能力,只把模板示例里会静默误导下一个插件作者的地方修掉;
+截图 capture 顺延到 0.7(`ROADMAP.md`)。
+
+### 修复 Fixed
+
+- **首开竞态不再是错误** — `remote.<ns>` 还没挂好时 `describe` 返回 `no-remote`,面板以前直接显示错误、只能
+  手动刷新;现在按 250ms / 750ms 退避重试,只有重试耗尽才报错。可注入 `retryDelaysMs` 便于测试。
+  `keepMounted` 恢复的 tab 与会话恢复会放大这个竞态,所以它比"再加一个状态"更值得修。
+- **流式与取消状态可被读屏感知** — phase 文案原来在普通 `<p>`,唯一的 live region 只装错误文本,`aria-busy`
+  还挂在空区域上;现在 phase 本身是 `role="status"`,运行中 `aria-busy` 抑制逐 tick 播报,结束时播报
+  done / cancelled。
+- **失败只报一次** — 失败时 phase 行与错误块各带一次 "Call failed:";现在失败态不渲染 phase 行,错误紧贴在
+  失败的那张卡里(快照错误进 Host 卡,流错误进探针卡),刷新成功还会清掉残留的 failed 阶段。
+- **空卡有加载态** — 首次快照未到时卡片内有读取行,不再只靠按钮文案变化。
+- **生成包不再残留 `'Starter'` 字面量** — `TabTitle` 的兜底改成 `DICTS.en['tab.title']`,它不被展示身份
+  sweep 覆盖,是生成包"以自己身份出现"的最后一个漏网点。
+- **命令描述去掉标题 token** — 8 种语言的 `command.description` 原来把标题套进句子,生成后出现
+  "Open the Todo Panel panel" / "Todo Paneln-Panel" / "打开Todo Panel面板";现在描述只说面板,不再嵌入标题。
+- **命名空间与命令名按 scope 派生** — `@a/todo-panel` 与 `@b/todo.panel` 以前都派生出 `todoPanel`;现在
+  `@acme/todo-panel` → `remote.acmeTodoPanel` / `/acme-todo-panel`,两个 scope 不会互相抢键。
+- **生成包文档不再悬空** — 「改名」段落不再自称"上面的脚本",`docs/checklist.en.md` 也不再让读者运行生成包里
+  已被删除的 `scripts/scaffold.mjs`。
+- **README 事实对齐** — 「三个文件描述示例」与表格一致(此前写五个),类型检查的承诺改成准确表述
+  (wire 类型/descriptor 由 typecheck 守,文案由语言对齐测试守)。
+- **CHANGELOG 与发版事实对齐** — 0.5.0 已发布(npm latest,tag `v0.5.0`),标题不再是"未发布"。
+
+### 新增 Added
+
+- **正常形态的 Host 产物冒烟** — `pnpm smoke` 以前只加载 `lib/client.js`;新增 `scripts/smoke-host.mjs`,
+  加载构建后的 `lib/index.js`、验 `Config`、在真实 Cordis `Context` 上跑 `apply()`。删掉 `lib/index.js` 时它必须红。
+- **`check:build` 产物校验** — 按 `package.json` 的 `exports` 逐个断言产物存在(陷阱 #8:`lib/types` 会在
+  tsdown 的 `clean` 之后消失);接进 CI 与 `prepublishOnly`。
+- **守卫测试 `test/guards.test.ts`** — #12 槽位 disposer 必须被调用、#22 CSS 只许 `--dsw-alias-*` 令牌、
+  #24 `shared.ts` 不许出现浏览器全局、#10 `apply()` 不许抛出。每条都能被故意破坏变红。
+- **`test/docs.test.ts` 增加发版一致性断言** — CHANGELOG 必须有当前版本的小节、全文最多一个 Unreleased、
+  每个已发布小节都带日期;另加"README 里说的示例测试数必须等于表格里的 demo 行数"(上一版这里写的是五,
+  实际是三个)。
+
+### 测试 Tests
+
+- 55 → 72 个用例。面板 8 → 15(首开重试、播报、失败去重、卡片内三态);新增 `test/guards.test.ts`(4)、
+  `test/static-guards.test.ts`(3)、docs 一致性 4 → 6、scaffold 7 → 8(scope 不撞名)。
+- 每条守卫都做过"故意破坏必须红"的演练:删掉 disposer 调用、加一条 `#fff`、在 `shared.ts` 里引用 `window`、
+  删掉 `lib/index.js`、删掉 `lib/types`,守卫与脚本分别变红,恢复后转绿。
+
+## [0.5.0] - 2026-12-03
 
 ### 新增 Added
 

@@ -4,6 +4,13 @@
  * Kept free of platform services so the DOM test can render it with stub `describe`
  * and `watch` props: everything platform-shaped lives in `index.tsx`, which injects
  * those two callbacks through the slot's `inject` face.
+ *
+ * Three things this component teaches by example, all pinned by `test/dom`:
+ * - a missing Remote is a transient state, not an error: `describe` is retried on a
+ *   short backoff before `no-remote` is shown;
+ * - the probe phase lives in a live region, so "done"/"cancelled" are announced while
+ *   the running chatter is held back by `aria-busy`;
+ * - a failure is reported next to the call that failed, once.
  */
 import { useCallback, useEffect, useId, useRef, useState, type JSX } from 'react'
 import styles from './panel.module.css'
@@ -12,6 +19,13 @@ import type { Diagnostics, WatchRequest, WatchTick } from '../shared'
 
 /** Resolve a CSS-module class name, falling back to the literal key. */
 const C = (key: string): string => styles[key] ?? key
+
+/**
+ * Backoffs used while the Remote namespace is still mounting. A tab restored by
+ * `keepMounted` or by a session can render before the Host-for-Client contribution is
+ * mounted, and that gap is not a failure the user can act on.
+ */
+const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [250, 750]
 
 /**
  * Failure codes this panel can explain itself. Anything else — a Host business
@@ -26,6 +40,12 @@ const FAILURE_KEYS: Record<string, string> = {
 /** Where the probe currently stands. */
 type Phase = 'idle' | 'running' | 'done' | 'cancelled' | 'failed'
 
+/** One failed call, as the panel renders it. */
+interface Failure {
+  readonly code: string
+  readonly error: string
+}
+
 /** Props handed to the panel by the slot wrapper. */
 export interface PanelProps {
   /** Localized strings for this plugin's namespace (the slot's `locale` seat). */
@@ -34,13 +54,21 @@ export interface PanelProps {
   readonly describe: () => Promise<DescribeOutcome>
   /** Stream call, injected by `index.tsx`; throws a coded error when it cannot open. */
   readonly watch: (request: WatchRequest, signal: AbortSignal) => AsyncIterable<WatchTick>
+  /**
+   * Backoff schedule (milliseconds) for the transient `no-remote` state. Empty means
+   * "do not retry"; tests pass `[]` to keep the failure path deterministic.
+   */
+  readonly retryDelaysMs?: readonly number[]
 }
+
+/** Wait for `ms`; used between Remote-availability retries. */
+const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 /**
  * Render the starter panel.
- * @param props - localization plus the two injected Host calls.
+ * @param props - localization, the two injected Host calls and the retry policy.
  */
-export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
+export function Panel({ t, describe, watch, retryDelaysMs = DEFAULT_RETRY_DELAYS_MS }: PanelProps): JSX.Element {
   // Generated, not fixed: `keepMounted` tabs can appear in two panes at once, and a
   // duplicated id would break `aria-labelledby` and the field associations in both.
   const headingId = useId()
@@ -48,7 +76,8 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
   const [loading, setLoading] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
   const [ticks, setTicks] = useState<readonly WatchTick[]>([])
-  const [failure, setFailure] = useState<{ readonly code: string, readonly error: string } | null>(null)
+  const [snapshotFailure, setSnapshotFailure] = useState<Failure | null>(null)
+  const [streamFailure, setStreamFailure] = useState<Failure | null>(null)
   const stream = useRef<AbortController | null>(null)
   const mounted = useRef(true)
   // The slot host calls `inject()` per render, so the injected callbacks may be new
@@ -56,15 +85,33 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
   // not once per injected identity.
   const call = useRef({ describe, watch })
   call.current = { describe, watch }
+  // Same reasoning for the retry policy: a literal array prop must not restart the
+  // mount effect and re-issue `describe` on every render.
+  const backoff = useRef(retryDelaysMs)
+  backoff.current = retryDelaysMs
 
   const refresh = useCallback(() => {
     setLoading(true)
-    void call.current.describe().then((outcome) => {
-      if (!mounted.current) return
-      setSnapshot(outcome)
-      setFailure(outcome.ok ? null : { code: outcome.code, error: outcome.error })
-      setLoading(false)
-    })
+    void (async () => {
+      const delays = backoff.current
+      for (let attempt = 0; ; attempt += 1) {
+        const outcome = await call.current.describe()
+        if (!mounted.current) return
+        // `no-remote` right after mount means "the namespace is still mounting", not
+        // "you did something wrong": retry before showing an error.
+        if (!outcome.ok && outcome.code === 'no-remote' && attempt < delays.length) {
+          await wait(delays[attempt])
+          if (!mounted.current) return
+          continue
+        }
+        setSnapshot(outcome)
+        setSnapshotFailure(outcome.ok ? null : { code: outcome.code, error: outcome.error })
+        // A previous stream failure must not leave a stale "failed" line behind.
+        if (outcome.ok) setPhase((current) => (current === 'failed' ? 'idle' : current))
+        setLoading(false)
+        return
+      }
+    })()
   }, [])
 
   const start = useCallback(() => {
@@ -72,7 +119,7 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
     const controller = new AbortController()
     stream.current = controller
     setTicks([])
-    setFailure(null)
+    setStreamFailure(null)
     setPhase('running')
     void (async () => {
       try {
@@ -89,7 +136,7 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
           return
         }
         setPhase('failed')
-        setFailure({ code: (error as { code?: string }).code ?? 'local-error', error: String((error as Error)?.message ?? error) })
+        setStreamFailure({ code: (error as { code?: string }).code ?? 'local-error', error: String((error as Error)?.message ?? error) })
       }
     })()
   }, [])
@@ -123,6 +170,12 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
             {loading ? t('panel.loading') : t('panel.refresh')}
           </button>
         </div>
+        {/* The answer belongs to this block: a failed snapshot must not report itself
+            at the bottom of the panel, away from the rows it could not fill. */}
+        {snapshotFailure === null
+          ? null
+          : <p className={C('error')} role="alert">{t('panel.error')} {failureText(t, snapshotFailure)}</p>}
+        {snapshot === null && loading ? <p className={C('meta')}>{t('panel.loading')}</p> : null}
         <dl className={C('fields')}>
           {rows.map(([label, value]) => (
             <div key={label} className={C('field')}>
@@ -148,7 +201,12 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
             {phase === 'running' ? t('panel.watch.stop') : t('panel.watch.start')}
           </button>
         </div>
-        <p className={C('phase')}>{phaseText(t, phase)}</p>
+        {/* The live region carries the phase, so a screen reader hears "done" and
+            "cancelled" — the point of the cancellation demo. `aria-busy` keeps the
+            running period quiet instead of narrating every tick. */}
+        <p className={C('phase')} role="status" aria-live="polite" aria-busy={phase === 'running'}>
+          {phase === 'failed' ? '' : phaseText(t, phase)}
+        </p>
         <ol className={C('ticks')}>
           {ticks.map((tick) => (
             <li key={tick.index} className={C('tick')}>
@@ -158,15 +216,12 @@ export function Panel({ t, describe, watch }: PanelProps): JSX.Element {
           ))}
         </ol>
         {ticks.length === 0 ? null : <p className={C('meta')}>{t('panel.watch.ticks')} {ticks.length}</p>}
-      </section>
-
-      {/* `aria-busy` holds the announcement until the call settles, so a screen
-          reader hears the outcome instead of the stale line. */}
-      <div role="status" aria-live="polite" aria-busy={loading || phase === 'running'} className={C('output')}>
-        {failure === null
+        {/* One error, one prefix: the failed phase line is blank above, so the reason
+            is stated once, next to the stream it belongs to. */}
+        {streamFailure === null
           ? null
-          : <p className={C('error')}>{t('panel.error')} {failureText(t, failure)}</p>}
-      </div>
+          : <p className={C('error')} role="alert">{t('panel.error')} {failureText(t, streamFailure)}</p>}
+      </section>
     </section>
   )
 }
@@ -213,7 +268,8 @@ function phaseText(t: (key: string) => string, phase: Phase): string {
     case 'running': return t('panel.watch.running')
     case 'done': return t('panel.watch.done')
     case 'cancelled': return t('panel.watch.cancelled')
-    case 'failed': return t('panel.error')
+    // `failed` renders no phase line: the error paragraph states it once.
+    case 'failed': return ''
     default: return t('panel.watch.idle')
   }
 }
@@ -224,7 +280,7 @@ function phaseText(t: (key: string) => string, phase: Phase): string {
  * @param failure - the failed call.
  * @returns the line shown after the "call failed" prefix.
  */
-function failureText(t: (key: string) => string, failure: { readonly code: string, readonly error: string }): string {
+function failureText(t: (key: string) => string, failure: Failure): string {
   const key = FAILURE_KEYS[failure.code]
   return key === undefined ? failure.error : t(key)
 }

@@ -41,7 +41,7 @@ const zh: Dict = {
   'panel.error.local': '这次与 Host 的往返没有完成,请重试。',
   'panel.crashed': '这个面板渲染失败;DSH 的其余部分不受影响。',
   'command.label': '打开起步模板',
-  'command.description': '在右侧栏打开插件起步模板面板。',
+  'command.description': '在右侧栏打开诊断面板。',
 }
 
 const en: Dict = {
@@ -73,7 +73,7 @@ const en: Dict = {
   'panel.error.local': 'The round trip to the Host did not complete; please try again.',
   'panel.crashed': 'This panel failed to render; the rest of DSH is unaffected.',
   'command.label': 'Open Plugin Starter',
-  'command.description': 'Open the plugin starter panel in the right sidebar.',
+  'command.description': 'Open the diagnostics panel in the right sidebar.',
 }
 
 const ja: Dict = {
@@ -105,7 +105,7 @@ const ja: Dict = {
   'panel.error.local': 'Host とのやり取りが完了しませんでした。もう一度お試しください。',
   'panel.crashed': 'このパネルの描画に失敗しました。DSH のほかの部分には影響しません。',
   'command.label': 'プラグインスターターを開く',
-  'command.description': '右サイドバーでプラグインスターターのパネルを開きます。',
+  'command.description': '右サイドバーの診断パネルを開きます。',
 }
 
 const es: Dict = {
@@ -137,7 +137,7 @@ const es: Dict = {
   'panel.error.local': 'La ida y vuelta al Host no se completó; inténtalo de nuevo.',
   'panel.crashed': 'Este panel no pudo renderizarse; el resto de DSH no se ve afectado.',
   'command.label': 'Abrir la plantilla',
-  'command.description': 'Abre el panel de la plantilla en la barra lateral derecha.',
+  'command.description': 'Abre el panel de diagnóstico en la barra lateral derecha.',
 }
 
 const fr: Dict = {
@@ -169,7 +169,7 @@ const fr: Dict = {
   'panel.error.local': "L'aller-retour avec le Host ne s'est pas terminé ; réessayez.",
   'panel.crashed': "Ce panneau n'a pas pu s'afficher ; le reste de DSH n'est pas affecté.",
   'command.label': 'Ouvrir le modèle',
-  'command.description': 'Ouvre le panneau du modèle dans la barre latérale droite.',
+  'command.description': 'Ouvre le panneau de diagnostic dans la barre latérale droite.',
 }
 
 const de: Dict = {
@@ -201,7 +201,7 @@ const de: Dict = {
   'panel.error.local': 'Der Austausch mit dem Host wurde nicht abgeschlossen; bitte erneut versuchen.',
   'panel.crashed': 'Dieses Panel konnte nicht gerendert werden; der Rest von DSH ist nicht betroffen.',
   'command.label': 'Plugin-Vorlage öffnen',
-  'command.description': 'Öffnet das Vorlagen-Panel in der rechten Seitenleiste.',
+  'command.description': 'Öffnet das Diagnose-Panel in der rechten Seitenleiste.',
 }
 
 const ru: Dict = {
@@ -233,7 +233,7 @@ const ru: Dict = {
   'panel.error.local': 'Обмен с Host не завершился; повторите попытку.',
   'panel.crashed': 'Не удалось отрисовать эту панель; остальной DSH не затронут.',
   'command.label': 'Открыть шаблон',
-  'command.description': 'Открывает панель шаблона в правой боковой панели.',
+  'command.description': 'Открывает панель диагностики в правой боковой панели.',
 }
 
 const pt: Dict = {
@@ -265,7 +265,7 @@ const pt: Dict = {
   'panel.error.local': 'A ida e volta ao Host não foi concluída; tente novamente.',
   'panel.crashed': 'Este painel não pôde ser renderizado; o restante do DSH não foi afetado.',
   'command.label': 'Abrir o modelo',
-  'command.description': 'Abre o painel do modelo na barra lateral direita.',
+  'command.description': 'Abre o painel de diagnóstico na barra lateral direita.',
 }
 
 /** All dictionaries, keyed by DSH locale id. */

@@ -70,6 +70,44 @@ describe('bilingual docs', () => {
     }
   })
 
+  it('keeps the changelog in step with the package version', () => {
+    // A generated package drops the starter's CHANGELOG along with its ROADMAP.
+    if (!existsSync(join(root, 'CHANGELOG.md'))) return
+    const version = (JSON.parse(read('package.json')) as { version: string }).version
+    const changelog = read('CHANGELOG.md')
+    const headings = [...changelog.matchAll(/^## \[([^\]]+)\](.*)$/gmu)].map((match) => ({
+      version: match[1],
+      rest: match[2],
+    }))
+
+    // A release that is not in the changelog cannot be explained later.
+    expect(changelog).toContain(`## [${version}]`)
+    // At most one section may be "unreleased", and it has to be the working one on top.
+    const unreleased = headings.filter((heading) => /Unreleased|未发布/u.test(heading.rest))
+    expect(unreleased.length).toBeLessThanOrEqual(1)
+    if (unreleased.length === 1) expect(headings[0]?.version).toBe(version)
+    // Every other section carries a date.
+    for (const heading of headings) {
+      if (/Unreleased|未发布/u.test(heading.rest)) continue
+      expect(heading.rest, `## [${heading.version}] needs a date`).toMatch(/\d{4}-\d{2}-\d{2}/u)
+    }
+  })
+
+  it('matches the number of demo tests in prose and table', () => {
+    const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 }
+    const numerals: Record<string, number> = { 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8 }
+
+    const englishRows = [...readme.matchAll(/^\| `test\/[^`]+` \| demo \|/gmu)].length
+    const chineseRows = [...readmeZh.matchAll(/^\| `test\/[^`]+` \| 示例 \|/gmu)].length
+    expect(englishRows).toBe(chineseRows)
+
+    const stated = /(\w+) files describe the demo/u.exec(readme)?.[1].toLowerCase() ?? ''
+    expect(words[stated], 'README prose must match the demo rows').toBe(englishRows)
+
+    const statedZh = /有(\S?)个文件描述的是示例/u.exec(readmeZh)?.[1] ?? ''
+    expect(numerals[statedZh], '中文 README 的示例文件数要和表格一致').toBe(chineseRows)
+  })
+
   it('links to documentation that exists', () => {
     const links = new Set<string>()
     for (const body of [readme, readmeZh]) {

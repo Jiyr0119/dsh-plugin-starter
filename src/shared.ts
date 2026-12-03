@@ -12,8 +12,8 @@ export const STARTER_NAMESPACE = 'starter'
 
 /**
  * Slash-command name (`/starter`) that opens the tab, without the leading slash.
- * Command names are unique across contributions, so a second plugin generated from
- * this template must not keep this value — `scripts/scaffold.mjs` rewrites it.
+ * Command names are unique across contributions, so a second plugin must not keep this
+ * value: a generated package derives it from its own package name.
  */
 export const COMMAND_NAME = 'starter'
 

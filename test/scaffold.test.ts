@@ -148,6 +148,20 @@ describe('scaffold', () => {
     }
     expect(existsSync(join(out, 'docs/images'))).toBe(false)
 
+    // U5: the tab-title fallback must come from the dictionary, never a literal.
+    for (const file of walk(out)) {
+      if (!/src\/.*\.tsx?$/u.test(file)) continue
+      expect(text(file), `${file} keeps a hardcoded 'Starter' fallback`).not.toContain("'Starter'")
+    }
+
+    // U6: nothing in the generated package may point at the generator or its own test.
+    for (const file of walk(out)) {
+      if (!/\.(md|ts|tsx|mjs|json|ya?ml)$/u.test(file)) continue
+      const body = text(file)
+      expect(body, `${file} still points at scripts/scaffold.mjs`).not.toContain('scripts/scaffold.mjs')
+      expect(body, `${file} still points at test/scaffold.test.ts`).not.toContain('test/scaffold.test.ts')
+    }
+
     // The file tree lists real paths, and the case count is the generated one.
     const paths = treePaths(readme)
     expect(paths.length).toBeGreaterThan(5)
@@ -170,12 +184,12 @@ describe('scaffold', () => {
     const first = generate(['--name', '@acme/alpha-panel'])
     const second = generate(['--name', '@acme/beta-panel'])
 
-    expect(text(join(first, 'src/shared.ts'))).toContain("STARTER_NAMESPACE = 'alphaPanel'")
-    expect(text(join(first, 'src/shared.ts'))).toContain("COMMAND_NAME = 'alpha-panel'")
-    expect(text(join(second, 'src/shared.ts'))).toContain("STARTER_NAMESPACE = 'betaPanel'")
-    expect(text(join(second, 'src/shared.ts'))).toContain("COMMAND_NAME = 'beta-panel'")
+    expect(text(join(first, 'src/shared.ts'))).toContain("STARTER_NAMESPACE = 'acmeAlphaPanel'")
+    expect(text(join(first, 'src/shared.ts'))).toContain("COMMAND_NAME = 'acme-alpha-panel'")
+    expect(text(join(second, 'src/shared.ts'))).toContain("STARTER_NAMESPACE = 'acmeBetaPanel'")
+    expect(text(join(second, 'src/shared.ts'))).toContain("COMMAND_NAME = 'acme-beta-panel'")
     // `remote.<namespace>` is the composed service key the tab injects; it must follow.
-    expect(text(join(first, 'src/client/index.tsx'))).toContain("'remote.alphaPanel'")
+    expect(text(join(first, 'src/client/index.tsx'))).toContain("'remote.acmeAlphaPanel'")
 
     // Two plugins from this template would otherwise fight over `remote.starter` and
     // `/starter`, which the platform treats as global.
@@ -187,6 +201,17 @@ describe('scaffold', () => {
         expect(body, `${file} still hardcodes /starter`).not.toMatch(/\/starter\b/u)
       }
     }
+  })
+
+  it('does not collide two scopes that reduce to the same bare name', () => {
+    // `@a/todo-panel` and `@b/todo.panel` both used to derive `todoPanel`.
+    const dotted = generate(['--name', '@a/todo-panel'])
+    const hyphen = generate(['--name', '@b/todo.panel'])
+    const namespaceOf = (dir: string): string => /STARTER_NAMESPACE = '([^']+)'/u.exec(text(join(dir, 'src/shared.ts')))?.[1] ?? ''
+    const commandOf = (dir: string): string => /COMMAND_NAME = '([^']+)'/u.exec(text(join(dir, 'src/shared.ts')))?.[1] ?? ''
+
+    expect(namespaceOf(dotted)).not.toBe(namespaceOf(hyphen))
+    expect(commandOf(dotted)).not.toBe(commandOf(hyphen))
   })
 
   it('drops the browser half in the host-only shape', () => {
@@ -212,6 +237,20 @@ describe('scaffold', () => {
     // The screenshots show a right-sidebar tab this shape does not have, so both the
     // images and the section that embeds them go.
     expect(existsSync(join(out, 'docs/images'))).toBe(false)
+
+    // U5: the tab-title fallback must come from the dictionary, never a literal.
+    for (const file of walk(out)) {
+      if (!/src\/.*\.tsx?$/u.test(file)) continue
+      expect(text(file), `${file} keeps a hardcoded 'Starter' fallback`).not.toContain("'Starter'")
+    }
+
+    // U6: nothing in the generated package may point at the generator or its own test.
+    for (const file of walk(out)) {
+      if (!/\.(md|ts|tsx|mjs|json|ya?ml)$/u.test(file)) continue
+      const body = text(file)
+      expect(body, `${file} still points at scripts/scaffold.mjs`).not.toContain('scripts/scaffold.mjs')
+      expect(body, `${file} still points at test/scaffold.test.ts`).not.toContain('test/scaffold.test.ts')
+    }
     expect(text(join(out, 'README.md'))).not.toContain('## Screenshots')
     expect(text(join(out, 'README.md'))).not.toContain('docs/images/')
     expect(text(join(out, 'README.zh.md'))).not.toContain('## 截图')

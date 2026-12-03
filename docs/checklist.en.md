@@ -30,7 +30,7 @@ Cause: the bundle exports neither `./locale/*.json` (`meta`) nor `./icon`. Plugi
 activating the plugin and falls back silently.
 Fix: ship `locale/en.json` + `locale/zh.json` (`meta.title`, `meta.description`), a 36×36 self-contained
 `icon.svg`, declare both exports, and keep them in `files`. A generated package that inherits the template's
-title is the same failure with a different cause — `scripts/scaffold.mjs --title` writes the real one.
+title is the same failure with a different cause: the display metadata must carry the package's own title.
 
 ## Build
 

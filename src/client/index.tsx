@@ -117,7 +117,9 @@ interface TabTitleProps {
 
 /** Chip title for the tab strip: icon + platform-provided title. */
 function TabTitle(props: TabTitleProps): JSX.Element {
-  const title = props.useTabInfo?.().tab.title ?? props.t?.('tab.title') ?? 'Starter'
+  // Never a literal fallback: the dictionary is the only source of the display name,
+  // so a generated package cannot accidentally show the template's title here.
+  const title = props.useTabInfo?.().tab.title ?? props.t?.('tab.title') ?? DICTS.en['tab.title']
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><StarGlyph size={13} /><span>{title}</span></span>
 }
 
