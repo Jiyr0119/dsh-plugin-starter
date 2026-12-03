@@ -49,7 +49,7 @@ src/
   client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 54 个单元 + DOM + 契约用例
+test/                 55 个单元 + DOM + 契约用例
 locale/{en,zh}.json   插件管理的标题/描述
 icon.svg              以 ./icon 导出
 docs/images/          README 截图(en + zh)
@@ -78,7 +78,7 @@ tsdown.config.ts      Host(ESM)+ Client(CJS 闭包)构建
 
 ```bash
 pnpm install
-pnpm test        # 54 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
+pnpm test        # 55 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
@@ -132,14 +132,15 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 
 ## 改名(必须一起改的五个地方)
 
-上面的脚本会一次改完这五处 —— 外加展示身份(`locale/*.json`、八本词典、README 入口名)。
+上面的脚本会一次改完这五处 —— 外加展示身份(`locale/*.json`、八本词典、README 入口名)与服务身份:
+生成的包用自己的 `remote.<名字>` 命名空间和 `/<名字>` 命令,所以两个用本模板生成的插件不会互相抢键。
 这张表是它写了什么,供你只改其中一处时对照。
 
 | 位置 | 改什么 |
 |---|---|
 | `package.json` | `name`、`description`、`keywords` |
 | `tsdown.config.ts` | `const ID = '<包名>'` |
-| `src/shared.ts` | `PACKAGE_NAME`、`TAB_KIND`(想要别的服务键再改 `STARTER_NAMESPACE`) |
+| `src/shared.ts` | `PACKAGE_NAME`、`TAB_KIND`、`STARTER_NAMESPACE`(`remote.<ns>` 服务键)与 `COMMAND_NAME`(`/命令`,全局唯一) |
 | `cordis.patch.yml` | 行的 `id`、带引号的 `name` |
 | `src/client/index.tsx` | 语言命名空间 `NS` |
 

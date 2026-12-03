@@ -15,6 +15,11 @@
 - **生成 README 不再说谎** — 删掉只在模板里成立的「从本模板生成新插件」章节与 `scripts/scaffold.mjs` 文件树行;
   用例数不再硬编码,改由生成包内真实存在的测试文件推导(模板 54 → 生成包 48);「哪些测试要留」表里
   指向本形态未复制文件的整行会被删除;`package.json` 的 `scaffold` 脚本一并移除。
+- **服务身份不再与模板共用** — 生成包的 `STARTER_NAMESPACE` 由包名推导(`todo-panel` → `todoPanel`),
+  `COMMAND_NAME` 用裸包名(`/todo-panel`),`remote.starter` 属性、`starter/bad-request` 错误码、
+  客户端冒烟桩里的键一起跟着改。在此之前,两个用本模板生成的插件会抢同一个 `remote.starter` 命名空间
+  和 `/starter` 命令(平台要求命令名全局唯一)。常量也收进 `src/shared.ts` 的 `COMMAND_NAME`,
+  测试改为从常量推导而不是硬编码。
 - **`pnpm preflight`** — 安装层预检:把 `DSH_HOME` 指到临时目录,`dsh plugin add -w file:$PWD` 之后断言
   `--dump-config` 里出现本包的行(即 `docs/checklist.md` #1–#3、#23 要求的人工步骤)。本地实测 1.8s,不碰真实 profile。
   配套 `.github/workflows/preflight.yml` 先做**非阻塞**探针(需网络装 DSH CLI,不该让模板的 CI 一开始就红):
@@ -38,8 +43,9 @@
 
 ### 测试 Tests
 
-- 48 → 54 个用例:新增 `test/docs.test.ts`(4 条:规则编号对齐、黄金路径章节、英文摘要、链接可达)与
-  `test/scaffold.test.ts` 的 2 条生成物断言(展示身份/无模板截图/文件树路径真实/用例数真实),
+- 48 → 55 个用例:新增 `test/docs.test.ts`(4 条:规则编号对齐、黄金路径章节、英文摘要、链接可达)与
+  `test/scaffold.test.ts` 的 3 条生成物断言(展示身份 + 无模板截图 + 文件树/用例数真实、`--screenshots` 保留、
+  服务身份隔离),
   原有 host-only 与身份改写断言保持。
 
 ### 文档 Docs

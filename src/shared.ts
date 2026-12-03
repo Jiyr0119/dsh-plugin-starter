@@ -10,6 +10,13 @@ export const PACKAGE_NAME = '@jiyr0119/dsh-plugin-starter'
 /** Cordis service key and Typert Remote namespace of the Host half. */
 export const STARTER_NAMESPACE = 'starter'
 
+/**
+ * Slash-command name (`/starter`) that opens the tab, without the leading slash.
+ * Command names are unique across contributions, so a second plugin generated from
+ * this template must not keep this value — `scripts/scaffold.mjs` rewrites it.
+ */
+export const COMMAND_NAME = 'starter'
+
 /** Sidebar tab implementation id (unique across plugins) and its `kind`. */
 export const TAB_ID = PACKAGE_NAME
 export const TAB_KIND = 'plugin-starter'

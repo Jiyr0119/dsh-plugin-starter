@@ -368,6 +368,72 @@ async function trimGeneratedReadme(dir, { screenshots }) {
 }
 
 /**
+ * A camelCase identifier from a bare package name: `todo-panel` → `todoPanel`.
+ * The Remote namespace has to be a plain identifier, because the client reaches it as
+ * `ctx.remote.<namespace>`.
+ */
+function identifierName(bare) {
+  const words = bare.split(/[^A-Za-z0-9]+/u).filter((word) => word.length > 0)
+  const joined = words
+    .map((word, index) => (index === 0
+      ? word.toLowerCase()
+      : `${word[0].toUpperCase()}${word.slice(1).toLowerCase()}`))
+    .join('')
+  return /^[A-Za-z]/u.test(joined) ? joined : `p${joined}`
+}
+
+/** Read the source namespace and command name from `src/shared.ts`. */
+async function readSourceNamespace(dir) {
+  const shared = await readFile(join(dir, 'src/shared.ts'), 'utf8')
+  return {
+    namespace: /STARTER_NAMESPACE = '([^']+)'/u.exec(shared)?.[1],
+    command: /COMMAND_NAME = '([^']+)'/u.exec(shared)?.[1],
+  }
+}
+
+/**
+ * Rewrite the service identity a generated package must not share with the template:
+ * the Cordis service key / Typert Remote namespace (`remote.starter` → `remote.todoPanel`),
+ * the business error code that rides on it, and the slash command (`/starter` →
+ * `/todo-panel`), which the platform requires to be unique across contributions.
+ *
+ * Both constants live in `src/shared.ts`; everything else derives from them, so this
+ * pass only has to move a handful of literal spellings.
+ *
+ * @returns the files that changed.
+ */
+async function rewriteNamespace(dir, { from, to, command }) {
+  if (from === undefined || from === '') return []
+  const rules = [
+    [new RegExp(`(STARTER_NAMESPACE = ')${escapeRe(from)}(')`, 'u'), `$1${to}$2`],
+    [new RegExp(`(COMMAND_NAME = ')${escapeRe(from)}(')`, 'u'), `$1${command}$2`],
+    // Property access and the composed service key (`remote.starter`).
+    [new RegExp(`remote\\?\\.${escapeRe(from)}`, 'gu'), `remote?.${to}`],
+    [new RegExp(`remote\\.${escapeRe(from)}`, 'gu'), `remote.${to}`],
+    [new RegExp(`readonly ${escapeRe(from)}\\?:`, 'gu'), `readonly ${to}?:`],
+    // The stub namespace object in the client smoke check.
+    [new RegExp(`^([ \\t]*)${escapeRe(from)}: \\{$`, 'gmu'), `$1${to}: {`],
+    // The business error code the Host throws and the client explains.
+    [new RegExp(`'${escapeRe(from)}/`, 'gu'), `'${to}/`],
+    // User-facing command mentions in README, messages and comments.
+    [new RegExp(`/${escapeRe(from)}\\b`, 'gu'), `/${command}`],
+    // Backticked namespace mentions in doc comments.
+    [new RegExp(`\`${escapeRe(from)}\``, 'gu'), `\`${to}\``],
+  ]
+  const changed = []
+  for (const file of await listFiles(dir)) {
+    if (!TEXT_EXTENSIONS.some((extension) => file.endsWith(extension))) continue
+    const before = await readFile(file, 'utf8')
+    let text = before
+    for (const [pattern, replacement] of rules) text = text.replace(pattern, replacement)
+    if (text === before) continue
+    await writeFile(file, text)
+    changed.push(file.slice(dir.length + 1))
+  }
+  return changed.sort()
+}
+
+/**
  * Remove the starter's provenance sentences: a generated package must not claim it
  * was distilled from another project, and must not carry the author's repository URL.
  */
@@ -664,6 +730,14 @@ async function main() {
 
   const rewritten = await rewriteIdentity(out, { from: current, to: options.name })
 
+  // The Remote namespace and the slash command travel with the package: two plugins
+  // generated from this template must not both answer as `remote.starter` / `/starter`.
+  const source = await readSourceNamespace(ROOT)
+  const namespace = identifierName(bareName(options.name))
+  const names = await rewriteNamespace(out, {
+    from: source.namespace, to: namespace, command: bareName(options.name),
+  })
+
   // A generated package must not point at the starter's repository, and must not keep
   // a script whose file did not travel.
   await editJson(resolve(out, 'package.json'), (manifest) => {
@@ -689,6 +763,7 @@ async function main() {
   console.log(`  title: ${title}`)
   console.log(`  identity rewritten in ${touched.length} file(s): ${touched.join(', ')}`)
   console.log(`  display identity written in ${display.length} file(s): ${display.join(', ')}`)
+  console.log(`  service identity: remote.${namespace} / /${bareName(options.name)} (${names.length} file(s))`)
   console.log(`  screenshots: ${options.hostOnly || options.screenshots ? (options.hostOnly ? 'removed (host-only)' : 'kept') : 'removed'}`)
 
   if (options.verify) {

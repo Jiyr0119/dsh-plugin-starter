@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PACKAGE_NAME, STARTER_NAMESPACE, TAB_ID } from '../src/shared'
+import { COMMAND_NAME, PACKAGE_NAME, STARTER_NAMESPACE, TAB_ID } from '../src/shared'
 
 const root = process.cwd()
 const read = (file: string): string => readFileSync(resolve(root, file), 'utf8')
@@ -51,7 +51,13 @@ describe('assembly identity', () => {
 
   it('keeps the tab id unique to this package', () => {
     expect(TAB_ID).toBe(PACKAGE_NAME)
-    expect(STARTER_NAMESPACE).toBe('starter')
+    // Both names travel with a generated package, so the shape is what must hold: a
+    // plain identifier for `remote.<namespace>`, a plain word for `/command`, and
+    // neither may silently fall back to the package name.
+    expect(STARTER_NAMESPACE).toMatch(/^[a-z][A-Za-z0-9]*$/u)
+    expect(COMMAND_NAME).toMatch(/^[a-z][a-z0-9-]*$/u)
+    expect(STARTER_NAMESPACE).not.toBe(PACKAGE_NAME)
+    expect(COMMAND_NAME).not.toBe(PACKAGE_NAME)
   })
 
   it('ships the display metadata the plugin manager reads without activating', () => {

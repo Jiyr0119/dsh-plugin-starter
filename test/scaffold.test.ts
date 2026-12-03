@@ -166,6 +166,29 @@ describe('scaffold', () => {
     expect(text(join(out, 'README.zh.md'))).toContain('## 截图')
   })
 
+  it('gives every generated plugin its own Remote namespace and command', () => {
+    const first = generate(['--name', '@acme/alpha-panel'])
+    const second = generate(['--name', '@acme/beta-panel'])
+
+    expect(text(join(first, 'src/shared.ts'))).toContain("STARTER_NAMESPACE = 'alphaPanel'")
+    expect(text(join(first, 'src/shared.ts'))).toContain("COMMAND_NAME = 'alpha-panel'")
+    expect(text(join(second, 'src/shared.ts'))).toContain("STARTER_NAMESPACE = 'betaPanel'")
+    expect(text(join(second, 'src/shared.ts'))).toContain("COMMAND_NAME = 'beta-panel'")
+    // `remote.<namespace>` is the composed service key the tab injects; it must follow.
+    expect(text(join(first, 'src/client/index.tsx'))).toContain("'remote.alphaPanel'")
+
+    // Two plugins from this template would otherwise fight over `remote.starter` and
+    // `/starter`, which the platform treats as global.
+    for (const dir of [first, second]) {
+      for (const file of walk(dir)) {
+        if (!/\.(md|json|ts|tsx|ya?ml|mjs)$/u.test(file)) continue
+        const body = text(file)
+        expect(body, `${file} still hardcodes remote.starter`).not.toContain('remote.starter')
+        expect(body, `${file} still hardcodes /starter`).not.toMatch(/\/starter\b/u)
+      }
+    }
+  })
+
   it('drops the browser half in the host-only shape', () => {
     const out = generate(['--name', '@acme/host-probe', '--host-only'])
     const manifest = JSON.parse(text(join(out, 'package.json'))) as {

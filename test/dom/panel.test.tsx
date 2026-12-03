@@ -110,7 +110,7 @@ describe('Panel', () => {
   })
 
   it('shows the carried diagnostic for a host business refusal', async () => {
-    render(<Panel t={t} describe={async () => ({ ok: false, code: 'starter/bad-request', error: 'ticks must be a finite number' })} watch={never} />)
+    render(<Panel t={t} describe={async () => ({ ok: false, code: 'host-refused', error: 'ticks must be a finite number' })} watch={never} />)
 
     expect(await screen.findByText(/ticks must be a finite number/u)).not.toBeNull()
   })

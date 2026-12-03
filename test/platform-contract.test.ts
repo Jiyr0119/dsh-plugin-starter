@@ -24,8 +24,8 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { CommandContribution } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { InvocationDescriptor, InvocationParameterDescriptor } from '@deepseek-ai/dsh-typert-protocol'
-import type { StarterDescriptor, StarterParameter } from '../src/client/remote'
-import { STARTER_NAMESPACE, TAB_ID, TAB_KIND } from '../src/shared'
+import { STARTER_CONTRIBUTION, type StarterDescriptor, type StarterParameter } from '../src/client/remote'
+import { COMMAND_NAME, STARTER_NAMESPACE, TAB_ID, TAB_KIND } from '../src/shared'
 
 /**
  * Client services `index.tsx` reaches through `ctx.get()`/`ctx.inject()`.
@@ -43,15 +43,15 @@ const TAB_DEFINITION = {
   priority: 'extension',
   keepMounted: true,
   title: () => '',
-  guide: [{ id: 'starter', order: 20, title: () => '', description: () => '' }],
+  guide: [{ id: COMMAND_NAME, order: 20, title: () => '', description: () => '' }],
 } satisfies SidebarRightTabDefinition
 
 /** The guide entry shape, asserted separately because the tab above nests one. */
-const GUIDE_ENTRY = { id: 'starter', order: 20, title: () => '', description: () => '' } satisfies SidebarRightGuideEntry
+const GUIDE_ENTRY = { id: COMMAND_NAME, order: 20, title: () => '', description: () => '' } satisfies SidebarRightGuideEntry
 
 /** The `/starter` command shape used by `commandUi.register`. */
 const COMMAND = {
-  name: 'starter',
+  name: COMMAND_NAME,
   label: () => '',
   description: () => '',
   available: () => true,
@@ -67,7 +67,7 @@ describe('platform contract', () => {
   })
 
   it('registers a command contribution the platform accepts', () => {
-    expect(COMMAND.name).toBe('starter')
+    expect(COMMAND.name).toBe(COMMAND_NAME)
     expect(COMMAND.available()).toBe(true)
     expect(COMMAND.ui.kind).toBe('action')
   })
@@ -80,7 +80,7 @@ describe('platform contract', () => {
       .toMatchTypeOf<Extract<InvocationDescriptor['invocation'], { kind: 'direct' }>>()
     expectTypeOf<Pick<StarterParameter, 'name' | 'wire' | 'source'>>()
       .toMatchTypeOf<Pick<InvocationParameterDescriptor, 'name' | 'wire' | 'source'>>()
-    expect(STARTER_NAMESPACE).toBe('starter')
+    expect(STARTER_CONTRIBUTION.descriptors.every((descriptor) => descriptor.namespace === STARTER_NAMESPACE)).toBe(true)
   })
 
   it('reads only fields the tab-info hook actually provides', () => {

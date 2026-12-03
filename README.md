@@ -56,7 +56,7 @@ src/
   client/panel.tsx    snapshot + cancellable probe (DOM tested)
   client/remote.ts    handwritten descriptors: unary + stream ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 54 unit + DOM + contract cases
+test/                 55 unit + DOM + contract cases
 locale/{en,zh}.json   Plugin Manager title/description
 icon.svg              exported as ./icon
 docs/images/          README screenshots (en + zh)
@@ -87,7 +87,7 @@ real profile.
 
 ```bash
 pnpm install
-pnpm test        # 54 cases: locales, request, config, host service, assembly, platform contract, DOM
+pnpm test        # 55 cases: locales, request, config, host service, assembly, platform contract, DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -146,13 +146,15 @@ generated README lists exists".
 ## Rename it by hand (the five places that must agree)
 
 The script above does all five — plus the display identity (`locale/*.json`, the eight dictionaries, the README
-entry name). This table is what it writes, for when you only need to change one.
+entry name) and the service identity: a generated package answers on its own `remote.<name>` namespace and
+`/<name>` command, so two plugins generated from this template do not collide. This table is what it writes, for
+when you only need to change one.
 
 | Place | What to change |
 |---|---|
 | `package.json` | `name`, `description`, `keywords` |
 | `tsdown.config.ts` | `const ID = '<package name>'` |
-| `src/shared.ts` | `PACKAGE_NAME`, `TAB_KIND` (and `STARTER_NAMESPACE` if you want another service key) |
+| `src/shared.ts` | `PACKAGE_NAME`, `TAB_KIND`, `STARTER_NAMESPACE` (the `remote.<ns>` service key) and `COMMAND_NAME` (the `/command`, unique across contributions) |
 | `cordis.patch.yml` | row `id`, quoted `name` |
 | `src/client/index.tsx` | locale namespace `NS` |
 

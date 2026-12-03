@@ -102,7 +102,7 @@ describe('StarterService', () => {
       const error = await collect(mount({ tickIntervalMs: 0 }).watch({ ticks: 'many' } as never, live()))
         .catch((caught: unknown) => caught)
       expect(error).toBeInstanceOf(RemoteError)
-      expect((error as RemoteError).code).toBe('starter/bad-request')
+      expect((error as RemoteError).code).toBe(`${STARTER_NAMESPACE}/bad-request`)
       expect((error as RemoteError).details).toEqual({ field: 'ticks' })
     })
   })

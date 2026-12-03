@@ -17,7 +17,7 @@
  * `let`: a second client context would otherwise share the first one's services.
  */
 import { Component, type ReactNode } from 'react'
-import { PACKAGE_NAME, TAB_ID, TAB_KIND } from '../shared'
+import { COMMAND_NAME, PACKAGE_NAME, TAB_ID, TAB_KIND } from '../shared'
 import type { WatchRequest, WatchTick } from '../shared'
 import { DICTS, LOCALE_IDS } from './locales'
 import { Panel, type PanelProps } from './panel'
@@ -179,7 +179,7 @@ function applyImpl(ctx: CtxLike): void {
         keepMounted: true,
         title: () => tr('tab.title'),
         guide: [{
-          id: 'starter',
+          id: COMMAND_NAME,
           order: 20,
           title: () => tr('guide.title'),
           description: () => tr('guide.description'),
@@ -220,13 +220,13 @@ function applyImpl(ctx: CtxLike): void {
     // Older composition without the right sidebar: the plugin still loads.
   }
 
-  // ---------- `/starter` command ----------
+  // ---------- the slash command that opens the tab ----------
   try {
     ctx.inject(['commandUi'], (scope) => {
       const commandUi = (scope as unknown as { commandUi?: CommandUiLike }).commandUi
       if (commandUi === undefined) return
       return commandUi.register({
-        name: 'starter',
+        name: COMMAND_NAME,
         label: () => tr('command.label'),
         description: () => tr('command.description'),
         // The command only opens the tab, so it is offered only while the sidebar
