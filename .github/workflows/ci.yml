@@ -27,6 +27,9 @@ jobs:
       - run: pnpm build
       # Loads the built bundle, asserts its id, and calls apply() against a stub context.
       - run: pnpm smoke
-      # Install-layer preflight (`pnpm preflight`) lives in preflight.yml for now: it
-      # needs the DSH CLI from the registry, and a template must not ship a red CI to
-      # everyone who copies it before that job has been green twice on the pinned line.
+      # Install-layer preflight: needs the DSH CLI from the registry and a writable
+      # profile. It was a separate, non-blocking workflow until it had been green twice
+      # on the pinned line (runs 47027984407 and 47027988462, 2026-12-03); it now blocks.
+      - name: Install the DSH CLI the starter is pinned to
+        run: npm install --global @deepseek-ai/dsh@0.2.2-rc.5
+      - run: node scripts/preflight.mjs --skip-build

@@ -1,6 +1,6 @@
 # Roadmap
 
-> 基线:**v0.4.0(npm `latest`)** · 工作区:**v0.5.0(未发布)** · 目标平台:**DSH 0.2.2-rc.5**
+> 基线:**v0.5.0(npm `latest`)** · 目标平台:**DSH 0.2.2-rc.5**
 
 本文件只写**已经核对过平台能力**的条目:每条都注明依据与验收条件,不为了加功能而加功能。
 This roadmap lists work grounded in verified platform capabilities, with an acceptance check per item.
@@ -21,7 +21,7 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 | 0.2.0 | tag 驱动的 npm 发布流水线(OIDC trusted publishing + provenance)、README 双语、装配一致性守卫 |
 | 0.4.0 | 兼容矩阵:`.github/workflows/compat.yml` 按 `pinned / next / alpha` 三条腿自动跑 typecheck+build+test+smoke,`scripts/compat.mjs` 从 DSH 包自身的 cordis peer 推导配对 |
 | 0.3.0 | 面板从「输入名字→问好」换成 Host 快照 + 可取消流式探针(keyed slot 的 `inject` 面、会话闭包状态、流式 Remote);插件管理展示元数据(locale + icon);`scripts/scaffold.mjs` 一条命令生成全量或 host-only 包。**未单独发布**:npm 上 0.2.0 之后直接是 0.4.0,本行内容随 0.4.0 上线 |
-| 0.5.0 | 生成即自洽:生成器的展示身份 sweep(`--title` 写进插件管理元数据与 8 语言标签)、全量形态默认不再继承模板截图、生成 README 不再引用已删文件/不再谎报用例数;双语黄金路径(前置条件、首个真功能配方、保留/替换测试表)与英文踩坑摘要;隔离 `DSH_HOME` 的安装层预检。**未发布** |
+| 0.5.0 | 生成即自洽:生成器的展示身份 sweep(`--title` 写进插件管理元数据与 8 语言标签)、全量形态默认不再继承模板截图、生成 README 不再引用已删文件/不再谎报用例数;双语黄金路径(前置条件、首个真功能配方、保留/替换测试表)与英文踩坑摘要;隔离 `DSH_HOME` 的安装层预检(已在 CI 里阻塞);生成包自带独立的 `remote.<ns>` 命名空间与 `/命令` |
 
 ## 2. 下一步 / Next
 
@@ -60,7 +60,7 @@ PNG。把它搬进模板,让新插件第一天就有自己的截图 —— 但�
 
 | 类别 | 事项 |
 |---|---|
-| 平台漂移 | 每次 DSH rc 发布后 24h 内跑一遍 `test/typecheck/build/smoke`,核对 `dsh.client.inject` 的行名 |
+| 平台漂移 | 每次 DSH rc 发布后 24h 内跑一遍 `test/typecheck/build/smoke/preflight`,核对 `dsh.client.inject` 的行名 |
 | 依赖 | tsdown / lightningcss / vitest 升级后重跑可复现性检查(class map 排序) |
 | 文档 | `docs/checklist.md` 每踩一个新坑补一条,格式固定为「症状 → 原因 → 做法」;英文摘要 `docs/checklist.en.md` 同步"会静默失败"的那几条 |
 | 发布 | 版本号与 CHANGELOG 同一次提交;tag 与版本号必须一致(工作流会拒绝) |

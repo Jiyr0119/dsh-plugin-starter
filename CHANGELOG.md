@@ -22,8 +22,8 @@
   测试改为从常量推导而不是硬编码。
 - **`pnpm preflight`** — 安装层预检:把 `DSH_HOME` 指到临时目录,`dsh plugin add -w file:$PWD` 之后断言
   `--dump-config` 里出现本包的行(即 `docs/checklist.md` #1–#3、#23 要求的人工步骤)。本地实测 1.8s,不碰真实 profile。
-  配套 `.github/workflows/preflight.yml` 先做**非阻塞**探针(需网络装 DSH CLI,不该让模板的 CI 一开始就红):
-  连续两次绿之后再并入 `ci.yml`。
+  先做成独立的非阻塞 workflow(需要从 registry 装 DSH CLI,模板的 CI 不该一开始就红);2026-12-03 在
+  `ubuntu-latest` 上连续两次绿(53s / 1m15s)之后并入 `ci.yml` 的 verify job,现在会阻塞合并。
 - **双语黄金路径文档** — 「开始之前」前置条件表(Node ≥ 22 / pnpm / DSH 0.2.2-rc.5,以及"先 build 再 add"、
   `DSH_HOME` 隔离);「你的第一个真功能」五步配方(shared → host → descriptor → inject 面 → 八语言);
   「哪些测试要留,哪些要重写」表(护栏 vs 示例)。
