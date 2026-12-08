@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0] — 未发布 / Unreleased
+
+### 新增 Added
+
+- **市场收录元数据** — 仓库根新增 `screenshots.json`,按顺序声明 6 张现有截图(英文三张、中文三张),
+  dsh-market 详情页会用它们而不是从 README 里猜;生成的包不带这个文件(`STARTER_ONLY_FILES`)。
+- 仓库补上 `dsh-plugin` topic,并提供给 awesome-dsh-plugin 一条收录条目。
+
 ## [0.6.0] - 2026-12-03
 
 主题:**参考实现要"教得对"**。这一版不加新能力,只把模板示例里会静默误导下一个插件作者的地方修掉;

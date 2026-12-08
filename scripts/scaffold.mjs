@@ -160,7 +160,7 @@ async function rewrite(file, from, to) {
  * Starter-only tooling: the generator and its guard test describe THIS repository,
  * not the plugin being generated, so they are dropped from the copy.
  */
-const STARTER_ONLY_FILES = ['scripts/scaffold.mjs', 'test/scaffold.test.ts']
+const STARTER_ONLY_FILES = ['scripts/scaffold.mjs', 'test/scaffold.test.ts', 'screenshots.json']
 
 /** The source package's tab kind, which is also its composition row id. */
 async function readSourceSlug(dir) {

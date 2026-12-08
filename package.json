@@ -1,6 +1,6 @@
 {
   "name": "@jiyr0119/dsh-plugin-starter",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "DeepSeek Harness \u539f\u751f\u63d2\u4ef6\u8d77\u6b65\u6a21\u677f:Host Config + \u4e00\u5143/\u6d41\u5f0f\u4e24\u4e2a Typert Remote \u65b9\u6cd5 + \u53f3\u4fa7\u680f tab,\u6784\u5efa/\u6d4b\u8bd5/\u53d1\u5e03\u811a\u624b\u67b6\u9f50\u5907 | Native DSH plugin starter: Host Config, a unary and a streaming Typert Remote method, a right-sidebar tab, with build, test and release scaffolding.",
   "license": "MIT",
   "type": "module",
