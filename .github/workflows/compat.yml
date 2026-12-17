@@ -33,7 +33,7 @@ jobs:
       matrix:
         include:
           - label: pinned
-            dsh: 0.2.2-rc.5
+            dsh: 0.3.0-rc.2
           - label: next
             dsh: next
           - label: alpha

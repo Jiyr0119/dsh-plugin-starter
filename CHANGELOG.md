@@ -1,12 +1,197 @@
 # Changelog
 
-## [0.7.0] — 未发布 / Unreleased
+## [0.8.1] - 2026-12-17
+
+> 崩溃安全修复。平台 slot 账本「同一 cell + 同一 priority 必 throw」,槽未声明时
+> `slots.inject` 的延迟失败又走 `queueMicrotask` 裸抛 —— 任何插件 `try`/`catch` 都接不住。
+> 本版本把模板里每一处 slot 注册变成可复用、可测试的安全范式,避免下游插件复制出同一类 boot 崩溃。
+
+### 修复 Fixed
+
+- **右侧栏两处 keyed 注册不再把整次 apply 拖下水** — `sidebar.right.pane.tab` 与 `.title`
+  现在都带显式 `priority: 0`(注释写明依据:cell 是本插件独有的 tab id,`0` 是平台默认,
+  动态包 facade 才拿负数),经新的 `src/client/register-slot.ts` 注册:注册控制器交给
+  `ctx.effect`,由服务作用域 fiber 拥有;卸载/声明塌陷时释放,重复 `apply()` 或双装载时先查
+  `entries()` —— 自己包名的残留按重复 apply 跳过并 `warn`,他人占位则 `console.error` 指出
+  占用者后跳过,两者都不再抛。
+- **单点注册失败不再中止其余注册** — 标签页类型注册单独 `try/catch`(先查
+  `sidebarRightTabs.entries()`),命令、Remote、locale 的失败各自留痕;延迟声明路径的错误
+  在 inject 回调内部 `catch`,不会再变成不可捕获的微任务崩溃。空 `catch` 全部改成带槽位/
+  服务名的日志。
+- **`dsh.client.inject` 覆盖被注册 slot 的 owner 包** — 核对结果:两个 keyed 槽由
+  `@deepseek-ai/dsh-client-ui-sidebar-right` 声明,`slots` 服务由
+  `@deepseek-ai/dsh-client-ui-renderer` 提供,均已在列表中;新增静态守卫,新增槽位却漏写
+  owner 时会变红。
 
 ### 新增 Added
 
+- **安全注册范式随模板与脚手架一起走** — 新增 `src/client/register-slot.ts`(零平台运行时
+  依赖,`PACKAGE_NAME` 区分「自己的残留」与「他人的占位」),`scaffold` 生成的新插件整份继承;
+  host-only 形态随 `src/client` 一起删除,对应测试文件也在删除列表中。
+- **回归测试 167 → 177** — 新增 `test/client-slots.test.ts`(10 例):手写忠实复刻平台账本
+  语义的测试替身(未声明/同 cell 同 priority/影子 priority/延迟声明/微任务重抛),覆盖顺序
+  置换、重复 apply + dispose、单点失败隔离、旧平台无 `spec()`/`entries()` 的降级,以及
+  注册槽位与 `dsh.client.inject` owner 的对应关系。
+- **文档** — `docs/checklist.md` 补 #38、`docs/checklist.en.md` 补英文摘要;两份 README
+  增加规则 12(每次槽位注册都走 `registerSlot()`)、文件树与测试表条目。
+
+## [0.8.0] - 2026-12-17
+
+> 0.7.0 未单独发布:契约自检、五步面板与应用内生成向导随本版本上线;本版本再补齐展示元数据,
+> 并把契约检查扩展到 Plugin Manager 在不激活插件时读取的那些资源。
+
+### 变更 Changed
+
+- **基线迁移到 DSH `0.3.0-rc.2`** — 平台 devDependencies 从 `0.2.2-rc.5` 换到 `0.3.0-rc.2`,
+  `engines.dsh` 从 `>=0.2.2-rc.5 <0.3.0-0` 改为 `>=0.3.0-rc.1 <0.4.0-0`(只承诺已验证的 0.3 线),
+  `@deepseek-ai/cordis` 的 dev/peer 从 `~4.1.0` 换到 `~4.2.0` —— 这不是跟着改的数字:`0.3.0-rc.2` 的
+  `dsh-typert-protocol` 自己声明 `~4.2.0` peer,`scripts/compat.mjs` 就是按这条 peer 推导配对的。
+- **客户端运行时是 React 19** — `react` / `react-dom` 升到 `^19.3.1`,`@types/react` / `@types/react-dom`
+  到 `~19.3`,peer 声明改为 `^19.3.1`。React 19 类型里全局 `JSX` 命名空间已删除,`src/client/index.tsx`
+  的 `JSX.Element` 改为从 `react` 导入 `type JSX`;这也是本次唯一要改的代码 —— 面板只用
+  `useState/useRef/useEffect/useId/useCallback`、class error boundary 与 `locale`/`inject` 座位,
+  没有 `ReactDOM.render`、`findDOMNode`、`defaultProps`、字符串 ref 这些 React 19 移除的 API。
+- **升级指南逐条核对过,其余条目不触及本模板** — `v0.2.3-alpha.2` 的 `react-19-client-runtime`(已适配)、
+  `theme-standard-prop` / `responsive-standard-props`(模板不手写 `GlobalStandardProps`,也不注入自己的
+  主题源,`useTheme`/`useMediaQuery`/`useMobile` 由平台在 slot 作用域提供)、`slot-class-name-props`(不用
+  `contextMenu.button` 与 `conversation.hero.brand.mark`)、`client-packages-dynamic-plugins`(模板不导入
+  平台 UI 包,`test/platform-contract.test.ts` 早就走 `<package>/client` 入口)、`v0.2.3-alpha.3` 的
+  `environment-protocol-1`(与执行环境无关)、`v0.3.0-alpha.1` 的 `client-ui-rewind-removed`(不引用)。
+- **守卫与流水线跟随基线** — `test/assembly.test.ts` 的 `engines.dsh` 断言不再钉死 `<0.3.0-0`,改为
+  「上界 = 下一条 minor」,下次换基线只改 `package.json` 而不用改断言;`ci.yml` 安装的 CLI 与
+  `compat.yml` 的 `pinned` 腿同步到 `0.3.0-rc.2`。
+- **新平台版本能被当天装上** — pnpm 11 默认拒绝发布不满一天的版本,`pnpm install --frozen-lockfile`
+  会以 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 失败。开发期曾用 `pnpm-workspace.yaml` 的
+  `minimumReleaseAgeExclude` 精确豁免这几个 `0.3.0-rc.2` 包;但该文件缺 `packages` 字段会让 pnpm
+  直接拒绝执行,所以最终**删掉了它** —— 这些版本已超过 24h,策略不再拦,生成包也不会继承这个坑。
+  两条都进了 `docs/checklist.md` #33。
+
+### 新增 Added
+
+- **应用内生成向导(第 05 步)** — 面板新增第 05 步:填包名、目标目录、可选标题并勾选是否 host-only,
+  点「生成」后由 Host 侧新增的 `scaffold(request, signal)` Remote 调用包内自带的 `scripts/scaffold.mjs`
+  生成新插件包。生成走 Node 子进程,参数以数组传入、不经过 shell,并带 120 秒超时;目标目录必须为空或
+  不存在,非空直接失败并回传原因,超时或生成器非零退出同样按失败处理。成功返回
+  `{ ok, directory, output }`(生成目录 + stdout/stderr 合并后的末尾),面板显示生成目录与输出末尾;
+  失败则显示原因。测试:新增 Host 侧与 DOM 用例。
+- **契约检查可查任意已装插件** — Host 侧新增 `listInstalled` 与带目标的 `inspect({ package })`:扫描
+  profile 的 `node_modules`,只认声明了 `dsh` 块的包;面板 03 步多了「检查对象」下拉,默认本插件,切换即
+  重查。这样它不再只能照自己,而是能看同一 profile 里任何一个插件装得对不对 —— 官方模板和 `dsh plugin add`
+  都不提供这个视角。
+- **README 首屏给出对照** — 新增「为什么不直接用官方模板?」一节(中英双语),用一张六行表把差异落在可验证
+  的点上(源码形态、改名、构建、测试、升级、装完之后),并加上 CI / 兼容矩阵 / npm 三个 badge;
+  生成的包会整节删掉,不会继续自称模板。
+- **契约自检(真能力,不是好看)** — Host 侧新增 `inspect` 一元 Remote 与
+  `src/host/inspect.ts`:读 profile 真正挂载的那一份,逐项检查「坏了也不报错」的规则 —— 包名与 bundle id
+  是否一致、组合行是否存在且作用域带引号、`exports` 指向的文件是否真在、`files` 声明的文件是否都发了、
+  `locale/{en,zh}.json` 的 `meta` 是否为空、`engines.dsh` 是否存在。每条带观测值与修法,一键复制整份报告。
+  这与官方「22 行模板」的差别就在这里:官方给文件形状,这一步给的是"装上了到底对不对"的判定。
+- **引导页入口有了守卫** — 生成出来的包本来就会带上右侧栏引导页的星标条目(`guide` + 本地化
+  `guide.title` / `guide.description` + 图标),但没有任何测试守它,生成器一次改动就可能悄悄弄丢。
+  现在 `test/scaffold.test.ts` 断言生成的 `index.tsx` 有 `guide` 与 `icon`、八种语言的字串齐备且标题等于
+  `--title`,`test/guards.test.ts` 断言模板自己注册的条目带 id / 标题 / 描述 / 图标组件。
+  同时把八种语言的 `guide.description` 改写成不绑定模板语境的句子(原来写着"三步",而面板已经是四步),
+  并把 `StarGlyph` 标成"占位图标,发布前换成自己的"。`docs/checklist.md` 补 #35。
+- **合同检查的测试** — 新增 `test/inspect.test.ts`(10 例,真实临时目录,每条检查都有"故意弄坏必须红"),
+  Host 服务侧 2 例(报告来自本包、取消通道生效),DOM 3 例(逐条渲染、失败落位、报告可复制)。
 - **市场收录元数据** — 仓库根新增 `screenshots.json`,按顺序声明 6 张现有截图(英文三张、中文三张),
   dsh-market 详情页会用它们而不是从 README 里猜;生成的包不带这个文件(`STARTER_ONLY_FILES`)。
 - 仓库补上 `dsh-plugin` topic,并提供给 awesome-dsh-plugin 一条收录条目。
+- **展示元数据补齐(与另外四个本地插件同一套)** — `icon.svg` 按家族规范重绘:36×36、墨线 `#7C8698`
+  两像素圆头、一处品牌蓝 `#247BBF` 强调,保留五角星识别但不再是整颗纯蓝实心,也不自绘底图;
+  `locale/{en,zh}.json` 增加 `meta.detail`(分别指向 `docs/DETAIL.md` / `docs/DETAIL.zh.md`),并把
+  `meta.description` 重写成"做什么 + 在右侧栏哪里找 + 数据边界"的同构中英文;新增 `docs/DETAIL.md`、
+  `docs/DETAIL.zh.md` 与自包含、无文字、640×300 的 `docs/preview.svg`。`exports` 的 `./icon`、
+  `./locale/*.json` 与 `files` 里的 `locale` / `icon.svg` / `docs` 保持齐全,生成的包会把详情文档一起带走。
+- **契约检查覆盖展示元数据** — 第 03 步新增 `display.icon` 与 `display.detail` 两项:图标是否真的可解码
+  (SVG/PNG/JPEG/WebP、≤256 KiB),`meta.detail` 指向的文档是否存在、是否在包内、是否 ≤1 MiB、是否正好
+  一行配图且配图可读(≤5 MiB)。这两类失败在平台侧都是静默的 —— 图标坏了回退默认画稿,详情文档坏了
+  用报错卡替代 README 回退 —— 现在对任意已装插件都能在面板里看到观测值与修法。选择它的依据是
+  `ROADMAP.md` 的证据门槛:它指向 `docs/checklist.md` #29 / #37 的真实静默失败,且可离线测试复现,
+  不需要截图 capture 的三条开工闸门。
+
+### 设计 Redesign
+
+- **面板从「诊断台」改成「三步引导」** — 以前首屏是 Node / PID / 运行时长的调试转储,装完的人看完
+  不知道这个插件是干什么的。现在标题下一句先回答"这是一个能跑的骨架",然后三步各做一件事:
+  **01 通路自检**(一元调用,快照降级为证据:运行时 + 工作区两行)、**02 流式调用**(Host → 浏览器
+  一条通路轨道,每拍一个点;「停止」后轨道变虚线并写「已取消」)、**03 换成你的插件**(Host 半区 /
+  浏览器半区两个入口,加一条 `pnpm build && dsh plugin add` 命令和复制按钮)。
+- **状态不靠颜色** — 「已连通 / 连接中 / 未连通」是文字 + 色点;颜色仍只走 `--dsw-alias-*` 令牌
+  (静态守卫 #22 不变);phase 仍是 live region,`aria-busy` 仍抑制运行期播报。
+- **动效只留一处** — 待收点的 1.1s 呼吸是面板里唯一的动画,`prefers-reduced-motion` 下停用。
+- **第 03 步刻意不点名生成器** — 生成的包里没有 `scripts/scaffold.mjs`,指向它会是悬空指令
+  (`test/scaffold.test.ts` 的 U6 会变红);所以这一步只写"生成出来的包和模板里都成立"的下一动作。
+- **文案一并重写** — 面板、引导页条目、插件管理描述都改成「先讲做什么,再讲下一步」;
+  `docs/checklist.md` 补 #34(首屏只放诊断数据,用户看不懂)。
+- **测试 72 → 167** — 新增契约检查 15 例(10 个真实目录用例 + Host 服务 2 + DOM 3)、状态徽标、复制命令、
+  「面板不许点名生成器」;本版本再加展示元数据 24 例(9 个契约检查目录用例 + 7 个元数据守卫 + 8 个 DOM/静态守卫),
+  第一轮补解码/路径边界/生成器形态/竞态/读屏等级 22 例,发布前收口再补目录边界、复制播报、表单校验与
+  旧报告清理 13 例。
+- **对比度与表面修正** — 说明性文字原来用 `label-caption`(浅色 2.13:1)与 `label-tertiary`(3.71:1),
+  现在统一到 `label-secondary`;浅色主题里 `bg-layer-2` 与页面同为白色(1.000),卡片改用
+  `bg-module-platform`;描边降到 0.5px(与平台其余部件一致);按钮与复制控件 22/24px → 28px(达到 WCAG
+  2.2 的 24px 最小目标);间距收进 6px 节奏。
+- **截图** — 面板与取消状态四张在 0.8 开发期用平台令牌在 380px 下重渲染(旧的平台外壳图被替换);
+  它们仍是 0.7 面板的六项契约报告,早于本版本新增的 `display.icon` / `display.detail`,README 已
+  标注为版式示意;引导页两张保留 0.2.2-rc.5 实拍。用最终八项构建重拍属 ROADMAP 0.9 的确定性 capture。
+
+### 修复 Fixed
+
+- **契约自检不再误报条件导出与 Host-only** — `manifest.exports` 原来只认字符串目标,而真实 manifest 的
+  `./client` 是 `{ types, default }` 条件导出,于是插件检查自己时反而报「`./client` 未声明」;Host-only
+  包本来就没有浏览器半区,也被判失败(bundle id 检查去找一个不存在的 `lib/client.js`)。现在按
+  `default` / `import` / `require` 解析条件导出,并且只在声明了 `dsh.client` 时才要求客户端 bundle。
+- **生成的包跑自己的测试不再必红** — `test/host-service.test.ts` 的契约自检用例原来断言报告根目录以
+  `dsh-plugin-starter` 结尾;生成包落在别的目录名下时这条本来就该失败。现在对照 `process.cwd()`
+  (包根),并把期望的检查数从 6 提到 8(含 `display.icon` / `display.detail`)。
+- **`pnpm` 在这个 checkout 里完全跑不了** — 本版本开发期新增的 `pnpm-workspace.yaml` 只有
+  `minimumReleaseAgeExclude` 却没有 `packages`,pnpm 直接 `ERROR packages field missing or empty`,
+  `pnpm install / test / build` 全断,而它还会被 `scripts/scaffold.mjs` 原样复制进生成包。该文件已删除:
+  0.3.0-rc.2 的包已超过 24h,策略不再拦;生成包也不再继承这个坑。
+- **展示资源自检真正做结构化解码,而不是只认魔数** — `display.icon` / `display.detail` 现在对 SVG 做
+  良构校验(成对标签与引号、单一 `<svg>` 根与命名空间、viewBox/宽高、禁止 script/foreignObject 与事件
+  属性),对 PNG 逐块校验长度与 CRC,对 JPEG 校验 SOF/EOI,对 WebP 校验 RIFF 大小与图像块;截断或畸形
+  一律 fail。路径校验跟随 `realpath`,指向包外的符号链接被拒绝;条件 `./icon` 与 `./client` 一样走
+  `exportTarget`;`meta.detail` 与 `locale.meta` 扫描 `locale/*.json` 里的全部已声明语言;详情文档必须
+  恰好一行 Markdown 图片。三个大小上限分支(256 KiB / 1 MiB / 5 MiB)都有用例。
+- **生成包按形态说话** — 全量生成包的 `meta.description` 与 README 不再宣称生成器和第 05 步(生成器
+  不随包发出,第 05 步会隐藏);仅 Host 包不再引用已删除的 DETAIL/preview/`meta.detail` 与浏览器半区。
+  两种形态的文案由 `scripts/scaffold.mjs` 按 `--host-only` 写出,`test/scaffold.test.ts` 断言这些说法
+  不会残留。
+- **`canScaffold` 首开竞态** — `listInstalled` 暂时无回答(Remote 尚未挂载)不再等同于「没有生成器」;
+  面板按 250/750ms 退避重试,只有 Host 明确回答 `canScaffold: false` 才隐藏第 05 步,恢复的 tab 不会
+  永久失去生成能力。
+- **生成器与契约检查的目录边界(发布阻塞)** — Host 侧 `scaffold` 在启动子进程前用 realpath 校验目标:
+  拒绝 `~/.dsh`、激活的 `DSH_HOME`/profile、正在运行的包内部、已存在的非空目录以及指向这些根的符号
+  链接;拒绝以稳定码 `directory-not-allowed` 返回,面板按 8 语言本地化。`inspectInstalled` 先按 npm
+  包名正则校验,再用 realpath 要求目标落在本 profile 的 `node_modules` 内,`..` 与包外符号链接都
+  只能得到 fail,不再能读任意 `package.json`。
+
+### 打磨 Polish
+
+- **契约报告直接给出修法** — warn / fail 行在观测值下面多一行本地化的「修法」,不用再去猜 `title`
+  tooltip;pass 行不占这一行。新增 `panel.contract.fix` 与两条检查标签,八种语言同步。
+- **契约报告不再只靠色点分级** — 每行在标签前显示本地化的「通过/注意/失败」文字徽标,失败行加粗描边;
+  汇总行成为 `role="status" aria-live="polite"` 的 polite live region,色点只作装饰。两个复制按钮的
+  可访问名带上了复制对象(报告/命令),不再是一排同名的「复制」。
+- **复制、生成表单与检查对象的无障碍收口** — 复制成功/失败都写入常驻 `role="status"` live region
+  (剪贴板被拒不再静默);生成表单改为 `onSubmit` 自定义校验,输入挂 `aria-invalid`/`aria-describedby`、
+  错误用 `role="alert"` 播报;生成输出 `<pre>` 可聚焦(`tabIndex=0`);切换检查对象时立即清空旧报告,
+  不再让上一个包的结果挂在新对象标签下。
+- **生成表单不能空提交** — 包名与目标目录都是必填,任一为空时「生成」按钮禁用;生成成功的结果块成为
+  `role="status"` 的 polite live region,读屏能听到落在哪个目录,而失败仍走 `role="alert"`。
+- **契约检查沿用首开退避** — 与快照调用一样,命名空间还没挂好时的 `no-remote` 先按 250/750ms 退避重试,
+  重试耗尽才报错;恢复的 tab 不会再在首屏闪一条本可避免的失败。
+- **390px 的右侧栏不再横向溢出** — 步骤头、卡片脚、契约汇总与检查对象行允许换行,长路径/命令/生成输出
+  在任意处断词;窄屏下面板收紧内边距、事实行改为纵向排列,长工作区路径换行而不是被挤成省略号。
+- **复选框有可见键盘焦点** — 生成表单的 host-only 复选框补 `:focus-visible` 描边,与面板其余控件一致。
+
+### 已知 Known
+
+- `docs/images/` 的 6 张截图不是当前 0.8 构建的实拍:`guide-{en,zh}.webp` 是 DSH `0.2.2-rc.5` 上的
+  实拍;`{panel,cancel}-{en,zh}.webp` 是 0.8 开发期对 0.7 面板的 380px 确定性渲染(六项契约报告,
+  没有展示资源两项)。重拍与自动化 capture 是 0.9 的工作(见 `ROADMAP.md`),在那之前 README 如实标注。
 
 ## [0.6.0] - 2026-12-03
 

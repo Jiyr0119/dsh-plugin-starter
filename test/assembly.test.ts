@@ -44,9 +44,15 @@ describe('assembly identity', () => {
     expect(patch).not.toMatch(/name:\s+@/u)
   })
 
-  it('declares a dsh engine range', () => {
+  it('declares a dsh engine range for exactly one release line', () => {
     const manifest = JSON.parse(read('package.json')) as { engines?: { dsh?: string } }
-    expect(manifest.engines?.dsh).toMatch(/^>=.*<0\.3\.0-0$/u)
+    // The template claims the line it is built and tested against and nothing beyond
+    // it: the ceiling is the next minor, so a 0.3.x baseline can never silently promise
+    // 0.4.x behaviour it has not seen.
+    expect(manifest.engines?.dsh).toMatch(/^>=0\.\d+\.0-rc\.[1-9] <0\.\d+\.0-0$/u)
+    const line = /^>=0\.(\d+)\.\S+ <0\.(\d+)\.0-0$/u.exec(manifest.engines?.dsh ?? '')
+    expect(line).not.toBeNull()
+    expect(Number(line?.[2])).toBe(Number(line?.[1]) + 1)
   })
 
   it('keeps the tab id unique to this package', () => {

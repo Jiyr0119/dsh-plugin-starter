@@ -1,12 +1,12 @@
 {
   "name": "@jiyr0119/dsh-plugin-starter",
-  "version": "0.7.0",
-  "description": "DeepSeek Harness \u539f\u751f\u63d2\u4ef6\u8d77\u6b65\u6a21\u677f:Host Config + \u4e00\u5143/\u6d41\u5f0f\u4e24\u4e2a Typert Remote \u65b9\u6cd5 + \u53f3\u4fa7\u680f tab,\u6784\u5efa/\u6d4b\u8bd5/\u53d1\u5e03\u811a\u624b\u67b6\u9f50\u5907 | Native DSH plugin starter: Host Config, a unary and a streaming Typert Remote method, a right-sidebar tab, with build, test and release scaffolding.",
+  "version": "0.8.1",
+  "description": "DeepSeek Harness 原生插件起步模板：Host Config + 一元/流式两个 Typert Remote 方法 + 右侧栏「起步模板」标签页，构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config, a unary and a streaming Typert Remote method, a right-sidebar Starter tab, with build, test and release scaffolding.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
   "engines": {
-    "dsh": ">=0.2.2-rc.5 <0.3.0-0",
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0",
     "node": ">=22"
   },
   "exports": {
@@ -74,24 +74,25 @@
     "@deepseek-ai/schemastery": "^3.19.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-client-ui-commands": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-client-ui-commands": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
-    "@types/react": "^18.3.1",
+    "@types/react": "~19.3",
+    "@types/react-dom": "~19.3",
     "jsdom": "^31.0.1",
     "lightningcss": "^1.33.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.22.14",
     "typescript": "^5.6.0",
     "vitest": "^4.1.11"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "react": "^18.2.0"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "react": "^19.3.1"
   },
   "publishConfig": {
     "access": "public"

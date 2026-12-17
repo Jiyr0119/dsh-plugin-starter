@@ -46,8 +46,18 @@ if (typeof exported.apply !== 'function') throw new Error('bundle does not expor
 if (!Array.isArray(exported.inject)) throw new Error('bundle does not export an inject list')
 
 const dispose = () => {}
+const effects = []
+const effect = (fn) => {
+  const cleanup = fn()
+  if (typeof cleanup === 'function') effects.push(cleanup)
+  return cleanup
+}
 const slots = {
-  inject(_name, fn) { calls.slots += 1; fn(); return dispose },
+  inject(_name, fn) {
+    calls.slots += 1
+    const cleanup = fn()
+    return typeof cleanup === 'function' ? cleanup : dispose
+  },
   register(options) { registered.push(options); return {} },
 }
 const locale = {
@@ -60,13 +70,14 @@ const ctx = {
     if (name === 'locale') return locale
     return undefined
   },
-  effect() {},
+  effect,
   inject(_deps, callback) {
     calls.tabs += 1
     return callback({
       sidebarRight: { openTab() {} },
       sidebarRightTabs: { register() { return dispose } },
       commandUi: { register() { calls.commands += 1; return dispose } },
+      effect,
       remote: {
         async $mount() { calls.mounts += 1; return async () => {} },
         starter: {
@@ -74,6 +85,12 @@ const ctx = {
             return { ok: true, value: { node: '22.0.0', platform: 'test', arch: 'x64', pid: 1, uptimeSeconds: 0, startedAt: 'x', workspace: null, at: 'x' } }
           },
           async *watch() { yield { index: 1, at: 'x' } },
+          async inspect() {
+            return { ok: true, value: { checkedAt: 'x', root: '/tmp', findings: [] } }
+          },
+          async scaffold() {
+            return { ok: true, value: { ok: true, directory: '/tmp/x', output: 'ok' } }
+          },
         },
       },
     })
@@ -91,8 +108,13 @@ const body = registered.find((options) => options.name === 'sidebar.right.pane.t
 if (body === undefined) throw new Error('the tab body was never registered')
 if (body.key !== manifest.name) throw new Error(`the tab body must be keyed by "${manifest.name}", got "${String(body.key)}"`)
 if (typeof body.locale !== 'string') throw new Error('the tab body must declare its locale namespace')
+if (body.priority !== 0) throw new Error(`the tab body must state its slot priority (0), got ${String(body.priority)}`)
+const title = registered.find((options) => options.name === 'sidebar.right.pane.tab.title')
+if (title === undefined) throw new Error('the tab title was never registered')
+if (title.priority !== 0) throw new Error(`the tab title must state its slot priority (0), got ${String(title.priority)}`)
 const face = typeof body.inject === 'function' ? body.inject() : undefined
 if (typeof face?.describe !== 'function') throw new Error('the tab body must inject describe()')
 if (typeof face?.watch !== 'function') throw new Error('the tab body must inject watch()')
+if (typeof face?.scaffold !== 'function') throw new Error('the tab body must inject scaffold()')
 
 console.log(`ok: ${manifest.name} registers a keyed slot body with locale + injected Host calls, a command and a mounted Remote`)

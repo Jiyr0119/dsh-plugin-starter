@@ -157,3 +157,61 @@ module table 解析，编译期看不到真实签名。
 （`descriptor.mode !== undefined → invokeStream`）。取消照旧：Host 末位 `signal` + descriptor 的
 `cancellation: { parameter: 'signal' }`，客户端把 `AbortSignal` 作为多出来的最后一个实参传入。
 
+**32. 升到 React 19 后 `tsc` 报 `Cannot find namespace 'JSX'`**
+原因：React 19 的 `@types/react` 删掉了全局 `JSX` 命名空间，`JSX.Element` 只存在于 `React.JSX`。
+用全局写法（未 import `JSX`）的组件与返回类型会一起报错。
+做法：从 `react` 导入 `type JSX`（`import { type JSX } from 'react'`）或写 `React.JSX.Element`；
+同一次升级里 `useRef` 必须带初始值（`useRef<T>(undefined)`），`ReactDOM.render` / `findDOMNode` /
+字符串 ref / 函数组件的 `defaultProps` 都已移除。React 仍从 loader 的 module table 取，不要打进 bundle。
+
+**33. 刚发布的平台版本装不上，报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`**
+原因：pnpm 11 默认拒绝「发布未满一天」的版本（供应链策略）；平台刚出 rc，锁文件里的版本比策略窗口还新，
+`pnpm install --frozen-lockfile` 直接失败，CI 也是同一条红线。
+做法：在仓库根的 `pnpm-workspace.yaml` 里用 `minimumReleaseAgeExclude` 精确列出这几个版本（本模板已列好
+0.3.0-rc.2 那六个），只是解除对**这些版本**的等待，不放宽其他包；等它们满一天后删掉对应行即可。
+
+**34. 装完之后不知道这个插件是干什么的**
+原因：模板把「能跑」当成「有用」—— 首屏全是 Node 版本、PID、运行时长这类诊断数据，它们只证明通路，
+没有回答「我为什么要装它、下一步做什么」。
+做法：标题下一句先写清这个插件是什么；把演示拆成一步一步，每步只做一件事，诊断数据降级成某一步的
+证据；最后一步给出**可以直接复制**的下一条命令，并且这条命令在生成的包里也要成立 —— 生成包不带模板自己的
+生成脚本，点名它就成了一条悬空指令。`test/dom` 守住步骤与命令存在。
+
+**35. 插件只能靠 `/命令` 找到,右侧栏引导页里没有它**
+原因：注册右侧栏 tab 时没给 `guide` 条目。引导页是插件唯一被"列出来"的地方，缺了这一条，用户只能
+恰好知道命令名才找得到面板。
+做法：`sidebarRightTabs.register` 里带上 `guide: [{ id, order, title, description, icon }]`；
+`title` / `description` 走自己的语言命名空间（八种语言同 key 集），`icon` 换成自己的图形 —— 模板里的
+星标只是占位，不改就会和别人的插件长得一样。模板与生成包各有一条守卫测试盯着这个入口，丢一处就红。
+
+**36. 在应用里点「生成」什么都没发生,或者只生成了半套**
+原因：把生成器当 API 直接调用，却没校验参数、没检查目标目录是否为空，或者把用户输入拼进 shell 命令 ——
+参数里的空格、引号和分号会被 shell 拆开，目录非空时又写到一半才失败；如果只回传退出码或 stdout 的片段，
+面板就拿不到原因，看起来就是「点了没反应」。
+做法：用 `execFile` 加参数数组传 `--name` / `--title` / `--host-only`，不经过 shell；先校验包名与目标目录
+（必须为空或不存在），不满足就直接拒绝并把原因回给面板；stdout 与 stderr 合并回传，只截取末尾做展示；
+给子进程设超时（如 120 秒），超时也按失败处理。面板拿到 `{ ok, directory, output }` 后，成功显示生成目录
+与输出末尾，失败显示原因，而不是静默什么都不发生。
+
+**37. 插件管理里标题和图标都在,详情页却只剩一个 Retry 按钮**
+原因：`locale/*.json` 声明了 `meta.detail`,但指向的文档不存在、路径带 `..` 或反斜杠、超过 1 MiB,
+或者文档里不是「一行配图」—— 插件管理在详情页**不会**回退到 README,而是把失败画成卡片。图标同理:
+文件名对、但字节不是可解码的 SVG/PNG/JPEG/WebP(或超过 256 KiB)时,插件行静默回退默认画稿。
+做法：`meta.detail` 用相对包根、`/` 分隔、以 `.md`/`.markdown` 结尾的路径,文档与配图都放进 `files`
+(通常就是 `docs`);文档只留一行 `![有意义的替代文本](preview.svg)`,配图自包含、无文字、明暗可读、
+≤5 MiB;图标按家族规范画(36×36、墨色 `#7C8698` + 一处品牌蓝 `#247BBF`、不自绘底图)。
+`test/metadata.test.ts` 从仓库侧守,面板第 03 步的 `display.icon` / `display.detail` 两项从已装副本侧守。
+
+**38. 插件第二次装载后,标签页或整块面板静默消失;控制台只有一条微任务错误,或者什么都没有**
+原因：平台槽位账本「同一 cell + 同一 priority」注册必 throw(`single` 是槽本身,`keyed` 是同一个 key,
+`list` 是同一个 id);而 `slots.inject` 在槽尚未声明时的延迟路径会把回调错误从 `queueMicrotask` 裸抛,
+任何插件的 `try`/`catch` 都接不住 —— required client entry 失败,web boot 直接崩。市场双装、重载 bundle
+时第二次 `apply()` 必踩这条,异常还会中止它之后的所有注册,于是「一部分 UI 不见了,但没人报错」。
+做法：统一走 `src/client/register-slot.ts` 的 `registerSlot(ctx, slots, options, component)`:
+显式写 `priority`(替换平台已有 cell 用 `-1`,自己新 key/id 用 `0`)并注明依据;先用 `entries()` 预检 ——
+本包名残留 = 重复 apply(`console.warn` 后跳过),他人占位 = `console.error` 后跳过;注册放在 `ctx.effect`
+里、用 `slots.inject` 等声明,注册调用在回调内部 `catch`,绝不让错误外抛;标签页类型这类服务注册同样先查
+`entries()` 再注册、单独 `catch`;`package.json` 的 `dsh.client.inject` 必须列出所注册槽的 owner 包
+(本模板的 `sidebar.right.pane.tab` / `.title` 属于 `@deepseek-ai/dsh-client-ui-sidebar-right`)。
+`test/client-slots.test.ts` 用忠实复刻账本语义的测试替身守住顺序置换、重复 apply + dispose、
+单点失败隔离,以及 owner 包覆盖。

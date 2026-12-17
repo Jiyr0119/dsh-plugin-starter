@@ -34,5 +34,5 @@ jobs:
       # profile. It was a separate, non-blocking workflow until it had been green twice
       # on the pinned line (runs 47027984407 and 47027988462, 2026-12-03); it now blocks.
       - name: Install the DSH CLI the starter is pinned to
-        run: npm install --global @deepseek-ai/dsh@0.2.2-rc.5
+        run: npm install --global @deepseek-ai/dsh@0.3.0-rc.2
       - run: node scripts/preflight.mjs --skip-build

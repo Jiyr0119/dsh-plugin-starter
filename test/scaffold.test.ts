@@ -91,6 +91,13 @@ describe('scaffold', () => {
     expect(text(join(out, 'tsdown.config.ts'))).toContain("const ID = '@acme/todo-panel'")
     expect(text(join(out, 'cordis.patch.yml'))).toContain("name: '@acme/todo-panel'")
     expect(text(join(out, 'cordis.patch.yml'))).toContain('id: todo-panel')
+    // The display metadata travels with the generated plugin, including the detail
+    // document the page that Plugin Manager shows without activating the plugin.
+    expect(existsSync(join(out, 'docs/DETAIL.md'))).toBe(true)
+    expect(existsSync(join(out, 'docs/DETAIL.zh.md'))).toBe(true)
+    expect(existsSync(join(out, 'docs/preview.svg'))).toBe(true)
+    const meta = JSON.parse(text(join(out, 'locale/en.json'))) as { meta: { detail?: string } }
+    expect(meta.meta.detail).toBe('docs/DETAIL.md')
     // The starter's own release history must not ship with someone else's plugin.
     expect(existsSync(join(out, 'ROADMAP.md'))).toBe(false)
     expect(manifest.files).not.toContain('ROADMAP.md')
@@ -126,6 +133,19 @@ describe('scaffold', () => {
     expect(new Set(tabTitles)).toEqual(new Set(['Todo Panel']))
     expect(dictionary).toContain("'command.label': 'Todo Panel'")
     expect(readme).toContain('**Todo Panel**')
+
+    // D3: the generated package has no generator, so its Plugin Manager copy cannot
+    // promise one and cannot count five steps (step 05 disappears with the generator).
+    const enDescription = JSON.parse(text(join(out, 'locale/en.json'))).meta.description as string
+    const zhDescription = JSON.parse(text(join(out, 'locale/zh.json'))).meta.description as string
+    expect(enDescription).not.toMatch(/generator|five steps|step 05/iu)
+    expect(zhDescription).not.toMatch(/生成器|五步|第 05 步/u)
+    expect(enDescription).toMatch(/four steps/iu)
+    expect(zhDescription).toContain('四步')
+    expect(readme).not.toMatch(/step 05/iu)
+    expect(readme).not.toMatch(/A new plugin from the panel/u)
+    expect(readmeZh).not.toMatch(/第 05 步|五步/u)
+    expect(readmeZh).not.toMatch(/不离开 DSH 就能生成/u)
     // A script whose file did not travel must not survive either.
     expect(manifest.scripts.scaffold).toBeUndefined()
     expect(manifest.files).not.toContain('ROADMAP.md')
@@ -171,6 +191,25 @@ describe('scaffold', () => {
     expect(cases).toBeGreaterThan(0)
     expect(readme).toContain(`test/                 ${cases} unit + DOM + contract cases`)
     expect(readmeZh).toContain(`test/                 ${cases} 个单元 + DOM + 契约用例`)
+  })
+
+  // The sidebar guide page is the only surface that lists a plugin; a generated package
+  // that lost the entry would only be reachable by typing a command nobody knows.
+  it('keeps the sidebar guide entry that makes the plugin findable', () => {
+    const out = generate(['--name', '@acme/guide-panel', '--title', 'Guide Panel'])
+    const client = text(join(out, 'src/client/index.tsx'))
+    expect(client).toContain('guide: [')
+    expect(client).toMatch(/icon:\s*[A-Za-z_$][\w$]*/u)
+
+    const dictionary = text(join(out, 'src/client/locales.ts'))
+    const titles = [...dictionary.matchAll(/'guide\.title': '([^']*)'/gu)].map((match) => match[1])
+    const descriptions = [...dictionary.matchAll(/'guide\.description': '([^']*)'/gu)].map((match) => match[1])
+    expect(titles).toHaveLength(8)
+    expect(descriptions).toHaveLength(8)
+    expect(new Set(titles)).toEqual(new Set(['Guide Panel']))
+    expect(descriptions.every((value) => (value ?? '').trim().length > 0)).toBe(true)
+    // The entry names the command, so the guide row and the slash command cannot drift.
+    expect(client).toContain('id: COMMAND_NAME')
   })
 
   it('keeps the template screenshots only when asked', () => {
@@ -234,6 +273,29 @@ describe('scaffold', () => {
     expect(existsSync(join(out, 'test/dom'))).toBe(false)
     expect(existsSync(join(out, 'scripts/smoke-client.mjs'))).toBe(false)
     expect(existsSync(join(out, 'scripts/smoke-host.mjs'))).toBe(true)
+    // D3: the copy and the README must describe the shape that was generated, not the
+    // template: a host-only package has no tab, command, browser bundle or detail page.
+    const enMeta = JSON.parse(text(join(out, 'locale/en.json'))).meta as { description: string }
+    const zhMeta = JSON.parse(text(join(out, 'locale/zh.json'))).meta as { description: string }
+    expect(enMeta.description).not.toMatch(/\btabs?\b|command|generator|right sidebar/iu)
+    expect(zhMeta.description).not.toMatch(/标签页|命令|生成器/u)
+    expect(enMeta.description).toMatch(/Host-only/iu)
+    for (const [file, body] of [['README.md', text(join(out, 'README.md'))], ['README.zh.md', text(join(out, 'README.zh.md'))]] as const) {
+      for (const stale of ['DETAIL.md', 'DETAIL.zh.md', 'preview.svg', 'meta.detail', 'docs/images/', 'lib/client.js', 'Step 05', 'step 05', 'five numbered steps']) {
+        expect(body, `${file} still references ${stale}`).not.toContain(stale)
+      }
+      expect(body, `${file} must say the shape has no browser half`).toMatch(/Host-only|仅 Host|没有浏览器|no browser half/iu)
+    }
+    // No browser panel means no panel illustration: the detail document and its
+    // `meta.detail` declaration are removed together, so the page falls back to the
+    // README instead of showing a Retry error.
+    expect(existsSync(join(out, 'docs/DETAIL.md'))).toBe(false)
+    expect(existsSync(join(out, 'docs/DETAIL.zh.md'))).toBe(false)
+    expect(existsSync(join(out, 'docs/preview.svg'))).toBe(false)
+    for (const locale of ['en', 'zh']) {
+      const meta = JSON.parse(text(join(out, 'locale', `${locale}.json`))) as { meta: { detail?: string } }
+      expect(meta.meta.detail, `${locale} meta.detail must go with the document`).toBeUndefined()
+    }
     // The screenshots show a right-sidebar tab this shape does not have, so both the
     // images and the section that embeds them go.
     expect(existsSync(join(out, 'docs/images'))).toBe(false)

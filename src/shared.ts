@@ -62,3 +62,92 @@ export interface WatchTick {
   /** ISO-8601 timestamp of the Host-side emission. */
   readonly at: string
 }
+
+/** Outcome of one contract check: a pass, a soft warning, or a refusal. */
+export type FindingLevel = 'pass' | 'warn' | 'fail'
+
+/**
+ * One line of the contract report.
+ *
+ * `id` is stable across locales so a failing check can be discussed by name; `detail`
+ * is already specific (field, file, observed value) and is shown as-is.
+ */
+export interface ContractFinding {
+  /** Stable check id, e.g. `identity.bundle-id`. */
+  readonly id: string
+  /** Pass / warning / failure. */
+  readonly level: FindingLevel
+  /** What was checked and what was found, one line. */
+  readonly detail: string
+  /** What to do when the level is not `pass`; absent on a pass. */
+  readonly fix?: string
+}
+
+/** Result of inspecting the installed package's manifests and build output. */
+export interface ContractReport {
+  /** ISO-8601 timestamp of this inspection. */
+  readonly checkedAt: string
+  /** Package name the checks ran against. */
+  readonly package: string
+  /** Absolute directory the checks read from. */
+  readonly root: string
+  /** Findings in check order. */
+  readonly findings: readonly ContractFinding[]
+}
+
+/** One DSH plugin package installed next to this one. */
+export interface InstalledPlugin {
+  /** npm package name. */
+  readonly name: string
+  /** Installed version. */
+  readonly version: string
+  /** Whether the package ships a browser bundle (`dsh.client`). */
+  readonly client: boolean
+}
+
+/** The installed-plugin list the panel offers as inspection targets. */
+export interface InstalledList {
+  /** Absolute `node_modules` directory the list came from. */
+  readonly root: string
+  /** Plugins in name order; always includes this package when it can be found. */
+  readonly plugins: readonly InstalledPlugin[]
+  /**
+   * Whether the running package ships the generator. A generated package has none,
+   * so the panel hides step 05 there instead of offering a button that can only fail.
+   */
+  readonly canScaffold: boolean
+}
+
+/** Which package to inspect; an empty request means this plugin itself. */
+export interface InspectRequest {
+  /** npm package name of the target; omitted inspects the running package. */
+  readonly package?: string
+}
+
+/** Ask the generator bundled with this template to create a new plugin. */
+export interface ScaffoldRequest {
+  /** npm package name of the new plugin, e.g. `@acme/todo-panel`. */
+  readonly name: string
+  /** Target directory; absolute or `~`-prefixed. Must be empty or absent. */
+  readonly directory: string
+  /** Optional display title written into Plugin Manager metadata. */
+  readonly title?: string
+  /** Generate a Host-only plugin: no `src/client`, no `dsh.client`. */
+  readonly hostOnly?: boolean
+}
+
+/** Outcome of one generator run. */
+export interface ScaffoldResult {
+  /** True when the generator exited 0. */
+  readonly ok: boolean
+  /**
+   * Stable reason code when the Host refused the request before spawning, so the panel
+   * can localize it. Absent for a run that actually happened (its `output` is the
+   * generator's own diagnostic).
+   */
+  readonly code?: string
+  /** Absolute target directory the generator wrote (or refused). */
+  readonly directory: string
+  /** Combined stdout/stderr, trimmed to the useful tail. */
+  readonly output: string
+}

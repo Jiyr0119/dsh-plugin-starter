@@ -6,6 +6,28 @@ A native **DeepSeek Harness (DSH)** plugin skeleton that already builds, tests, 
 distilled scaffolding of [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer), minus
 the domain logic.
 
+## Why not the official template?
+
+[![CI](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml)
+[![compatibility matrix](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/compat.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/compat.yml)
+[![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-plugin-starter.svg)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
+
+The `dsh-doc` guidance gives you the file shape: a 21-line `package.json` and a hand-written `client.js`.
+That is enough to load, and not enough to maintain. This repository keeps the same contract and adds the
+engineering around it:
+
+| | official template | this starter |
+|---|---|---|
+| source | hand-written JS + `client.js` | TSX compiled to a loader bundle + plain-node ESM |
+| rename | hand-edit ~10 files | one command rewrites identity, eight locales and the README |
+| build | "use your deployment tooling" | tsdown + lightningcss, `check:build`, `exports` that resolve |
+| tests | none | 167 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check |
+| upgrade | users find out | daily three-leg matrix (pinned / next / alpha), cordis read from the platform's own peer |
+| plugin details | README fallback | a one-image detail document (`meta.detail`) plus an icon from the shared family, both checked by the contract check |
+| after install | — | the contract check reads the mounted copy and reports the failures that say nothing |
+
+If it saves you a debugging session, a star helps the next plugin author find it.
+
 ## Screenshots
 
 Installed into a profile, the plugin adds a star entry to the right sidebar's guide page, next to the
@@ -13,18 +35,25 @@ platform's own tools:
 
 ![Plugin Starter on the right sidebar guide page](docs/images/guide-en.webp)
 
-Opening it registers a native tab. The panel reads one Host snapshot over a unary Typert Remote call, then
-runs a probe stream of five ticks:
+Opening it registers a native tab. The panel is the template's own onboarding, in five numbered steps:
+step 01 proves the unary Typert Remote call with a Host snapshot, step 02 runs the stream you can cancel,
+step 03 checks the installed copy against the silent-failure rules (bundle id, composition row, exports,
+packaged files, locale metadata, display metadata, engine range), and step 04 hands over the two files to
+edit and the command that rebuilds them, and step 05 generates a brand-new plugin without leaving DSH:
 
 ![Plugin Starter panel: Host snapshot and a running probe stream](docs/images/panel-en.webp)
 
 `Stop` aborts the panel's `AbortController`; the gateway forwards the signal as the method's reserved last
-parameter, and the Host stops mid-loop instead of finishing the stream:
+parameter, and the Host stops mid-loop instead of finishing the stream — the wire turns dashed and the
+status line says `Cancelled`:
 
 ![The same panel after cancelling the probe stream](docs/images/cancel-en.webp)
 
 The panel ships in all eight locales and follows the DSH UI language — the same screens in Chinese are in
-[README.zh.md](README.zh.md). Screenshots: DSH `0.2.2-rc.5` on macOS.
+[README.zh.md](README.zh.md). The guide-page images are live captures on DSH `0.2.2-rc.5`; the four panel
+images are deterministic 380px renders made during 0.8 development from the 0.7 component, so their contract
+report shows six rows where this build reports eight (the two display-resource checks are newer). Treat them
+as layout illustrations, not as a capture of the current build.
 
 **What you get**
 
@@ -37,8 +66,21 @@ The panel ships in all eight locales and follows the DSH UI language — the sam
 - **Tests that catch the classic mistakes** — name consistency across manifest/bundler/patch, patch quoting,
   locale key parity, request validation, the Host service executed end to end, a compile-time contract against
   the published platform types, and a DOM test for the real panel component.
-- **Installable, not just buildable** — `locale/{en,zh}.json` display metadata and an `icon.svg` export, so
-  Plugin Manager shows a real title, description and icon instead of the package name and default artwork.
+- **Installable, not just buildable** — `locale/{en,zh}.json` display metadata with `meta.detail`, a
+  `docs/DETAIL.md` document whose single image is a self-contained `docs/preview.svg`, and a family-style
+  `icon.svg` export, so Plugin Manager shows a real title, description, details page and icon instead of the
+  package name and default artwork.
+- **A contract check the platform does not do for you** — step 03 reads the copy the profile actually mounted
+  and reports the failures that produce no error anywhere else: a bundle id that differs from the package name,
+  an unquoted scoped name in the patch, a missing export, a declared file that never shipped, empty locale
+  metadata, a missing engine range — plus the display resources Plugin Manager reads: an icon that does not
+  decode, and a detail document that is missing, oversized or has no single image. Every finding carries the
+  observed value and the fix; one button copies the whole report.
+- **A new plugin from the panel, without leaving DSH** — step 05 takes a package name, a target directory,
+  an optional title and a host-only toggle; **Generate** asks the Host's `scaffold` Remote to run this
+  repository's own generator. It answers with `{ ok, directory, output }` — the generated directory and the
+  tail of the combined stdout/stderr, or the reason it failed. The target directory must be empty or not
+  exist yet.
 - **A post-build smoke check** — actually loads `lib/client.js`, asserts the bundle id, and calls `apply()`
   against a stub client context.
 - **Docs with the pitfalls** — [`docs/checklist.md`](docs/checklist.md) lists every trap this scaffold encodes,
@@ -53,12 +95,16 @@ src/
   host/request.ts     dependency-free request validation (unit tested)
   shared.ts           names + wire types shared by both halves
   client/index.tsx    locale + keyed slot tab (locale/inject seats) + command + Remote mount
+  client/register-slot.ts  safe slot registration: explicit priority, dedupe, per-point catch
   client/panel.tsx    snapshot + cancellable probe (DOM tested)
   client/remote.ts    handwritten descriptors: unary + stream ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 72 unit + DOM + contract cases
-locale/{en,zh}.json   Plugin Manager title/description
-icon.svg              exported as ./icon
+test/                 177 unit + DOM + contract cases
+locale/{en,zh}.json   Plugin Manager title/description/detail
+icon.svg              36×36 family icon, exported as ./icon
+docs/DETAIL.md        the detail document meta.detail points at
+docs/DETAIL.zh.md     its Chinese counterpart
+docs/preview.svg      the one image both documents embed
 docs/images/          README screenshots (en + zh)
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  generate a new plugin from this one (full or host-only)
@@ -73,12 +119,15 @@ tsdown.config.ts      host (ESM) + client (CJS closure) build
 |---|---|---|
 | Node ≥ 22 | `engines.node`; the Host half is plain-node ESM | `node --version` |
 | pnpm (CI uses 11) | every script, the lockfile and `dsh plugin` go through pnpm | `pnpm --version` |
-| DSH `0.2.2-rc.5` CLI | `dsh plugin add` installs into a profile, and the platform devDependencies are pinned to this line | `dsh --version` |
+| DSH `0.3.0-rc.2` CLI | `dsh plugin add` installs into a profile, and the platform devDependencies are pinned to this line | `dsh --version` |
 
-The `dsh` binary ships with the `@deepseek-ai/dsh` package (`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`) or with the
+The `dsh` binary ships with the `@deepseek-ai/dsh` package (`npm i -g @deepseek-ai/dsh@0.3.0-rc.2`) or with the
 Harness build you already run. It keeps profiles under `$DSH_HOME/profiles` (`~/.dsh/profiles` by default);
 pointing `DSH_HOME` at a throwaway directory is what `pnpm preflight` does, so verification never touches your
 real profile.
+
+The `0.3.0-rc.2` CLI itself declares `node: ^24.22.3 || >=26.13.1`. On Node 22 npm only warns and the CLI
+still runs; CI uses Node 24, which is the combination this template is verified on.
 
 `dsh plugin add -w file:$PWD` links this checkout rather than installing a tarball, so **build before you add**:
 `pnpm build`.
@@ -87,7 +136,7 @@ real profile.
 
 ```bash
 pnpm install
-pnpm test        # 72 cases: locales, request, config, host service, assembly, platform contract, DOM
+pnpm test        # 167 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -134,6 +183,10 @@ node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --screenshots
 node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
 ```
 
+The same run is available from the panel: the right-sidebar tab's step 05 asks for the package name, target
+directory, optional title and host-only shape, and generates the package without leaving DSH. The target
+directory follows the same rule as the command — empty or not there yet.
+
 The generator rewrites every identity string that must agree — the npm name, the client bundle id,
 `PACKAGE_NAME`, the composition row, the locale namespace, the tab kind, and the **display identity**: the
 Plugin Manager title (`--title`, default: the bare package name), the tab/guide/command labels in all eight
@@ -157,7 +210,7 @@ the identity drifts, and the locale parity test fails when a dictionary falls be
 | `src/shared.ts` | `PACKAGE_NAME`, `TAB_KIND`, `STARTER_NAMESPACE` (the `remote.<ns>` service key) and `COMMAND_NAME` (the `/command`, unique across contributions) |
 | `cordis.patch.yml` | row `id`, quoted `name` |
 | `src/client/index.tsx` | locale namespace `NS` |
-| `locale/en.json`, `locale/zh.json` | `meta.title` / `meta.description` — what Plugin Manager shows without activating |
+| `locale/en.json`, `locale/zh.json` | `meta.title` / `meta.description` / `meta.detail` — the details page and rows Plugin Manager shows without activating |
 | `src/client/locales.ts` | `tab.title`, `guide.title`, `panel.heading`, `command.label` in all eight dictionaries |
 | `README.md`, `README.zh.md` | the title and the entry name in Quick start |
 
@@ -199,13 +252,17 @@ you replace it. That is a signal, not a regression.
 | `test/host-service.test.ts` | demo | rewrite — asserts what `describe` and `watch` return |
 | `test/dom/panel.test.tsx` | demo | rewrite — renders the demo panel |
 | `test/guards.test.ts` | guard | keep — slot disposers, `apply()` never throws |
+| `test/client-slots.test.ts` | guard | keep — slot ledger semantics: priority, idempotent re-apply, failure isolation |
 | `test/static-guards.test.ts` | guard | keep — no literal colours, no browser globals in `shared.ts` |
 | `test/docs.test.ts` | guard | keep — the two READMEs and the changelog stay in step |
+| `test/inspect.test.ts` | guard | keep — the contract check reports what broke, including display metadata |
+| `test/metadata.test.ts` | guard | keep — icon, detail document and preview stay shippable |
+| `test/host-scaffold.test.ts` | starter-only | skips in a generated package: there is no generator to drive |
 | `test/scaffold.test.ts` | starter-only | does not travel into a generated package |
 
 ## Compatibility matrix
 
-The platform packages are pinned to the line this starter was written against (`0.2.2-rc.5`). That is
+The platform packages are pinned to the line this starter was written against (`0.3.0-rc.2`). That is
 what makes a build reproducible, and also what makes it blind. `.github/workflows/compat.yml` re-asks the
 question daily against three legs — `pinned`, `next`, `alpha` — running `typecheck + build + test + smoke`
 on each, so a platform break shows up as a red job instead of a user report.
@@ -216,9 +273,9 @@ pnpm compat --dsh alpha            # rewrite package.json to that leg
 pnpm compat --reset                # undo
 ```
 
-The cordis range is **read from the DSH package's own peer dependency**, not guessed: mixing lines
-(`0.2.3-alpha.3` with `cordis 4.1.0`) fails when the Remote service is constructed, which is exactly the
-breakage the matrix exists to surface.
+The cordis range is **read from the DSH package's own peer dependency**, not guessed: `0.3.0-rc.2` declares
+`@deepseek-ai/cordis ~4.2.0`, so a tree that mixes it with the previous line's `cordis 4.1.0` fails when the
+Remote service is constructed — exactly the breakage the matrix exists to surface.
 
 ## Rules this scaffold already follows
 
@@ -241,6 +298,14 @@ breakage the matrix exists to surface.
    second client context cannot share the first one's services.
 10. **Cancellation is wired end to end.** The panel aborts an `AbortController`, the gateway forwards the
     signal as the method's reserved last parameter, and the Host stops mid-stream.
+11. **Client plugins run on React 19.** `react`, `react/jsx-runtime`, `react-dom` and `react-dom/client` stay
+    external and come from the loader's module table; the package compiles against `@types/react` /
+    `@types/react-dom` `~19.3` and declares the `^19.3.1` peer. The global `JSX` namespace is gone — import
+    `type JSX` from `react` — and `useRef` needs its argument.
+12. **Every slot write goes through `registerSlot()`** (`src/client/register-slot.ts`): an explicit `priority`
+    with its reason beside the call, an `entries()` preflight so a second live copy skips instead of throwing,
+    the controller owned by `ctx.effect`, and the register call caught inside the injection callback — the
+    delayed-declaration path is a `queueMicrotask` rethrow that no plugin `try`/`catch` can see.
 
 ## Publishing
 

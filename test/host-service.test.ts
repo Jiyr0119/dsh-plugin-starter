@@ -39,6 +39,24 @@ describe('StarterService', () => {
     expect(mount().typertRemote.namespace).toBe(STARTER_NAMESPACE)
   })
 
+  describe('inspect', () => {
+    it('checks the installed package this service was loaded from', async () => {
+      const report = await mount().inspect({}, live())
+      // The test runs from the package root, so the report describes this package —
+      // whatever it was named: a generated plugin's directory is not the starter's.
+      expect(report.root).toBe(process.cwd())
+      expect(report.findings.length).toBeGreaterThanOrEqual(8)
+      expect(report.findings.every((item) => item.id.length > 0)).toBe(true)
+      expect(Number.isNaN(Date.parse(report.checkedAt))).toBe(false)
+    })
+
+    it('honours the cancellation channel like every other method', async () => {
+      const controller = new AbortController()
+      controller.abort()
+      await expect(mount().inspect({}, controller.signal)).rejects.toBeTruthy()
+    })
+  })
+
   describe('describe', () => {
     it('reports the Host process it runs in', async () => {
       const diagnostics = await mount().describe(live())

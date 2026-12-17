@@ -38,7 +38,7 @@ function stubContext() {
 
   const scope = {
     sidebarRight: { openTab: vi.fn() },
-    sidebarRightTabs: { register: vi.fn(() => vi.fn()) },
+    sidebarRightTabs: { register: vi.fn((_definition: unknown) => vi.fn()) },
     commandUi: { register: vi.fn(() => vi.fn()) },
     remote: { $mount: vi.fn(async () => async () => {}), starter: face },
     effect: vi.fn((run: () => () => void) => { effects.push(run()) }),
@@ -79,6 +79,23 @@ describe('client entry guards', () => {
     expect(stub.slots.inject).toHaveBeenCalledTimes(2)
     expect(stub.scope.commandUi.register).toHaveBeenCalledTimes(1)
     expect(stub.locale.register).toHaveBeenCalledTimes(8)
+  })
+
+  it('registers the guide-page entry with a localized title and an icon', () => {
+    const stub = stubContext()
+    apply(stub.ctx as never)
+
+    const definition = stub.scope.sidebarRightTabs.register.mock.calls[0]?.[0] as {
+      guide?: readonly { id: string, title: () => string, description: () => string, icon?: unknown }[]
+    } | undefined
+    const entry = definition?.guide?.[0]
+    expect(entry).toBeDefined()
+    expect(entry?.id).toBeTypeOf('string')
+    expect(entry?.title()).toBeTypeOf('string')
+    expect(entry?.description()).toBeTypeOf('string')
+    // The guide page draws whatever component is handed over; a missing icon falls back
+    // to a generic one, which is how a plugin stops looking like itself.
+    expect(entry?.icon).toBeTypeOf('function')
   })
 
   it('calls every slot disposer when the sidebar service remounts (#12)', () => {

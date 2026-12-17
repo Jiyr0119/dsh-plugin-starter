@@ -46,3 +46,39 @@ describe('shared module guard (#24)', () => {
     expect(body).not.toMatch(/\b(?:window|document|navigator|localStorage)\b/u)
   })
 })
+
+describe('narrow-pane guard', () => {
+  const panelCss = join(root, 'src/client/panel.module.css')
+
+  /** The declaration block of one class selector. */
+  function blockOf(css: string, selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    return new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? ''
+  }
+
+  it('lets tight rows wrap and long strings break inside a narrow right sidebar', () => {
+    // A host-only shape has no browser half, so there is no panel CSS to check.
+    if (!existsSync(panelCss)) return
+    const css = readFileSync(panelCss, 'utf8')
+
+    // The sidebar can be dragged to ~390px; the step header, card footer and the
+    // target/finding rows must wrap rather than push the pane wider.
+    for (const selector of ['.stepHead', '.cardFoot', '.contractFoot', '.targetRow']) {
+      expect(blockOf(css, selector), `${selector} must wrap`).toContain('flex-wrap: wrap')
+    }
+    // Paths, commands and generator output are unbroken strings: they need a break point.
+    for (const selector of ['.code', '.pathValue', '.findingDetail', '.scaffoldOutput']) {
+      expect(blockOf(css, selector), `${selector} needs overflow-wrap`).toContain('overflow-wrap: anywhere')
+    }
+    // The narrow layout itself is declared, not left to chance.
+    expect(css).toMatch(/@media \(max-width: 390px\)/u)
+  })
+
+  it('gives the checkbox a visible keyboard focus ring', () => {
+    if (!existsSync(panelCss)) return
+    const css = readFileSync(panelCss, 'utf8')
+    // Native checkboxes follow the browser default, which is invisible against the
+    // platform surface; every other control in the panel already has a ring.
+    expect(css).toMatch(/\.checkbox:focus-visible\s*\{[^}]*outline:/u)
+  })
+})

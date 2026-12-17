@@ -52,8 +52,72 @@ const HOST_ONLY_REMOVE = [
   'test/platform-contract.test.ts',
   // Drives the browser entry, which this shape does not have.
   'test/guards.test.ts',
+  // Exercises the browser bundle's slot registrations; no browser half, no slots.
+  'test/client-slots.test.ts',
   'scripts/smoke-client.mjs',
+  // The detail document and its preview illustrate the browser panel this shape
+  // does not have; `makeHostOnly` removes the `meta.detail` declaration with them.
+  'docs/DETAIL.md',
+  'docs/DETAIL.zh.md',
+  'docs/preview.svg',
 ]
+
+/**
+ * README replacements for the host-only shape. The template's README describes a browser
+ * half — a tab, a panel, screenshots, a `lib/client.js` smoke check, a detail document —
+ * that this shape deliberately does not ship. Each entry removes or rewrites one of
+ * those claims, so the generated README does not point at deleted files.
+ */
+const HOST_ONLY_README_RULES = {
+  'README.md': [
+    [/^- \*\*Both halves wired for real work\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **Host only** — one Host entry with `Config` (live-editable, persisted) and a Typert Remote service; no browser half, no client bundle.'],
+    [/^- \*\*The build chain that is hard to rediscover\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **The Host build chain** — tsdown ESM bundle, standard-decorator lowering for the Host half, platform packages kept external, and a `check:build` step that proves the exports resolve.'],
+    [/^- \*\*Tests that catch the classic mistakes\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **Tests that catch the classic mistakes** — name consistency across manifest and patch, request validation, the Host service executed end to end, and `Config` getters read at call time.'],
+    [/^- \*\*Installable, not just buildable\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **Installable, not just buildable** — `locale/{en,zh}.json` display metadata (`meta.title` / `meta.description`) and a family-style `icon.svg` export, so Plugin Manager shows a real title, description and icon instead of the package name and default artwork.'],
+    [/^- \*\*A contract check the platform does not do for you\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+    [/^- \*\*A new plugin from the panel, without leaving DSH\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+    [/^- \*\*A post-build smoke check\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **A post-build smoke check** — imports `lib/index.js`, asserts the Host module shape, and calls `apply()` against a stub Cordis context.'],
+    [/\nThen open the right sidebar[^\n]*\n/u, '\nThere is no tab or `/starter` command in this shape; the `--dump-config` step above is the install check.\n'],
+    [/### Try the scaffold in DSH\n/u, '### Try the plugin in DSH\n'],
+    [/^pnpm test        # [^\n]*$/mu, 'pnpm test        # unit cases: request, config, host service, assembly, display metadata'],
+    [/^pnpm build       # lib\/index\.js \+ lib\/client\.js \+ lib\/types$/mu, 'pnpm build       # lib/index.js + lib/types'],
+    [/^pnpm smoke       # [^\n]*$/mu, 'pnpm smoke       # imports lib/index.js and runs apply() on a Cordis context'],
+    [/^# 2\) real profile: the tab appears under the right-sidebar guide page$/mu, '# 2) real profile: the Host row mounts (no tab in this shape)'],
+    [/^\| `src\/client\/index\.tsx` \|[^\n]*\n/mu, ''],
+    [/^\| `src\/client\/locales\.ts` \|[^\n]*\n/mu, ''],
+    [/^\| `locale\/en\.json`, `locale\/zh\.json` \| `meta\.title` \/ `meta\.description` \/ `meta\.detail`[^\n]*\n/mu,
+      '| `locale/en.json`, `locale/zh.json` | `meta.title` / `meta.description` — the rows Plugin Manager shows without activating |\n'],
+  ],
+  'README.zh.md': [
+    [/^- \*\*两半都接好[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **只有 Host 半区** — 一个带 `Config`（可热改、持久化）的 Host 入口和一个 Typert Remote 服务；没有浏览器端，也没有 client bundle。'],
+    [/^- \*\*难以重新摸索的构建链\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **Host 构建链** — tsdown ESM 产物、Host 半区的标准装饰器降级、平台包保持外置，再加一步 `check:build` 证明 exports 真能解析。'],
+    [/^- \*\*能抓住经典错误的测试\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **能抓住经典错误的测试** — 清单与补丁的包名一致、请求校验、Host 服务的端到端执行，以及 `Config` getter 在调用时读取。'],
+    [/^- \*\*能装,不只是能编译\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **能装，不只是能编译** — `locale/{en,zh}.json` 的展示元数据（`meta.title` / `meta.description`）和家族规范的 `icon.svg` 导出；插件管理里看到的是真实标题、描述和图标，而不是包名与默认占位图。'],
+    [/^- \*\*平台不替你做的契约检查\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+    [/^- \*\*不离开 DSH 就能生成下一个插件\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+    [/^- \*\*构建后冒烟检查\*\*[\s\S]*?(?=\n- |\n\n)/mu,
+      '- **构建后冒烟检查** — 导入 `lib/index.js`，断言 Host 模块形状，并用桩 Cordis 上下文调用 `apply()`。'],
+    [/\n然后打开右侧栏[^\n]*\n/u, '\n这个形态没有标签页，也没有 `/starter` 命令；上面第 1 步的 `--dump-config` 就是安装检查。\n'],
+    [/### 在 DSH 里试用这个脚手架\n/u, '### 在 DSH 里试用\n'],
+    [/^pnpm test        # [^\n]*$/mu, 'pnpm test        # 单元用例:请求校验、Config、Host 服务、装配一致性、展示元数据'],
+    [/^pnpm build       # lib\/index\.js \+ lib\/client\.js \+ lib\/types$/mu, 'pnpm build       # lib/index.js + lib/types'],
+    [/^pnpm smoke       # [^\n]*$/mu, 'pnpm smoke       # 导入 lib/index.js,在 Cordis 上下文里调用 apply()'],
+    [/^# 2\) 真实 profile:右侧栏引导页出现标签页$/mu, '# 2) 真实 profile:Host 那一行挂载成功(此形态没有标签页)'],
+    [/^\| `src\/client\/index\.tsx` \|[^\n]*\n/mu, ''],
+    [/^\| `src\/client\/locales\.ts` \|[^\n]*\n/mu, ''],
+    [/^\| `locale\/en\.json`、`locale\/zh\.json` \| `meta\.title` \/ `meta\.description` \/ `meta\.detail`[^\n]*\n/mu,
+      '| `locale/en.json`、`locale/zh.json` | `meta.title` / `meta.description` —— 插件管理不激活就要读的展示元数据 |\n'],
+  ],
+}
 
 /**
  * Dictionary keys whose value is the plugin's own name. They are rewritten in every
@@ -67,11 +131,17 @@ const DISPLAY_TITLE_KEYS = ['tab.title', 'guide.title', 'panel.heading', 'comman
  */
 const DISPLAY_PROSE_KEYS = ['guide.description', 'command.description']
 
-/** Where a generated README still describes generating *from* the template. */
-const STARTER_SECTION = {
-  'README.md': /## Start a new plugin from this one\n[\s\S]*?(?=\n## |\n*$)/u,
-  'README.zh.md': /## 从本模板生成新插件\n[\s\S]*?(?=\n## |\n*$)/u,
-}
+/**
+ * Where a generated README still describes the template itself. One entry per file, so
+ * a file can lose several sections without a later key overwriting an earlier one.
+ */
+const STARTER_SECTIONS = [
+  { file: 'README.md', pattern: /## Start a new plugin from this one\n[\s\S]*?(?=\n## |\n*$)/u },
+  { file: 'README.zh.md', pattern: /## 从本模板生成新插件\n[\s\S]*?(?=\n## |\n*$)/u },
+  // The comparison table and its badges describe the template, not the generated package.
+  { file: 'README.md', pattern: /## Why not the official template\?\n[\s\S]*?(?=\n## |\n\*\*What you get\*\*|\n*$)/u },
+  { file: 'README.zh.md', pattern: /## 为什么不直接用官方模板\?\n[\s\S]*?(?=\n## |\n\*\*你能拿到什么\*\*|\n*$)/u },
+]
 
 /** File-tree lines that describe the starter's own generator. */
 const STARTER_TREE_LINES = [
@@ -247,7 +317,8 @@ function replaceTitleTokens(text, tokens, title) {
     }
     // `/starter` is a command name and `remote.starter` a service key: the display
     // title must not swallow them, so a preceding `/`, `.` or `@` blocks the match.
-    out = out.replace(new RegExp(`(?<![/@.\\w-])${escapeRe(token)}`, 'giu'), title)
+    // A trailing `-` matters too: `starter-only` is a role, not the plugin's name.
+    out = out.replace(new RegExp(`(?<![/@.\\w-])${escapeRe(token)}(?![-\\w])`, 'giu'), title)
   }
   return out
 }
@@ -257,10 +328,11 @@ function replaceTitleTokens(text, tokens, title) {
  * all eight locales, and the template's own name inside generated prose.
  *
  * @param dir - the generated package.
- * @param options - `title` is the human title the caller asked for.
+ * @param options - `title` is the human title the caller asked for, `command` the
+ *   generated slash command, `hostOnly` the shape the package was generated in.
  * @returns the files that actually changed.
  */
-async function rewriteDisplayIdentity(dir, { title }) {
+async function rewriteDisplayIdentity(dir, { title, command, hostOnly }) {
   const changed = []
   const { titles: tokens, prose } = await readSourceDisplay(ROOT)
 
@@ -286,9 +358,7 @@ async function rewriteDisplayIdentity(dir, { title }) {
     if (!existsSync(file)) continue
     await editJson(file, (json) => {
       if (typeof json?.meta?.title === 'string') json.meta.title = title
-      if (typeof json?.meta?.description === 'string') {
-        json.meta.description = replaceTitleTokens(json.meta.description, tokens, title)
-      }
+      if (typeof json?.meta?.description === 'string') json.meta.description = generatedDescription({ locale, title, command, hostOnly })
     })
     changed.push(`locale/${locale}.json`)
   }
@@ -304,6 +374,27 @@ async function rewriteDisplayIdentity(dir, { title }) {
     }
   }
   return changed
+}
+
+/**
+ * The Plugin Manager description a generated package should carry.
+ *
+ * The template's own copy is true of this repository and of no generated copy: it
+ * promises five steps, a generator and (for the host-only shape) a browser half. The
+ * per-shape sentences below are derived from the shape, not the template.
+ *
+ * @param options - locale, display title, generated command and shape.
+ * @returns the description written into that locale's `meta.description`.
+ */
+function generatedDescription({ locale, title, command, hostOnly }) {
+  if (hostOnly) {
+    return locale === 'zh'
+      ? `一个仅 Host 的 DSH 插件：一个带可热改 Config 的 Host 入口和 Typert Remote 方法，自带单元测试与冒烟检查；这个形态不贡献任何界面。`
+      : `A Host-only DSH plugin: one Host entry with a live-editable Config and Typert Remote methods, covered by unit tests and a smoke check. It contributes no UI.`
+  }
+  return locale === 'zh'
+    ? `在右侧栏加入「${title}」标签页，并提供 /${command} 命令。面板分四步：一元 Host 快照、可取消的流、读已装插件的契约自检、下一步入口。默认不联网、不写文件。`
+    : `Adds a ${title} tab to the right sidebar and a /${command} command. Four steps: a unary Host snapshot, a cancellable stream, a contract check of installed plugins, and the next steps. It stays offline.`
 }
 
 /** Delete the template's screenshots and every reference to them. */
@@ -348,11 +439,11 @@ async function countCases(dir) {
  */
 async function trimGeneratedReadme(dir, { screenshots }) {
   const cases = await countCases(dir)
-  for (const [file, section] of Object.entries(STARTER_SECTION)) {
+  for (const { file, pattern } of STARTER_SECTIONS) {
     const path = resolve(dir, file)
     if (!existsSync(path)) continue
     let text = await readFile(path, 'utf8')
-    text = text.replace(section, '')
+    text = text.replace(pattern, '')
     for (const line of STARTER_TREE_LINES) text = text.replace(line, '')
     if (!screenshots) for (const line of SCREENSHOT_TREE_LINES) text = text.replace(line, '')
     text = text.replace(/(^test\/\s+)\d+(?= unit \+ DOM \+ contract cases)/mu, `$1${cases}`)
@@ -375,6 +466,37 @@ async function trimGeneratedReadme(dir, { screenshots }) {
       `$1${WORD[demoRows] ?? String(demoRows)}$2`)
     text = text.replace(/([零一两三四五六七八九十])个文件描述的是示例/u,
       `${NUMERAL[demoRowsZh] ?? String(demoRowsZh)}个文件描述的是示例`)
+    await writeFile(path, text)
+  }
+}
+
+/**
+ * The template's README describes the panel as five steps with a generator. A generated
+ * package loses the generator (`STARTER_ONLY_FILES`), so step 05 disappears with it and
+ * any sentence that promises it would be false. The host-only shape has a larger,
+ * separate rewrite in `makeHostOnly`.
+ *
+ * @param dir - the generated package.
+ */
+async function trimGeneratedClaims(dir) {
+  const rules = {
+    'README.md': [
+      // The generator capability belongs to the template, not to a generated package.
+      [/^- \*\*A new plugin from the panel, without leaving DSH\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+      [/in five numbered steps:/u, 'in four numbered steps:'],
+      [/ and step 05 generates a brand-new plugin without leaving DSH:/u, ':'],
+    ],
+    'README.zh.md': [
+      [/^- \*\*不离开 DSH 就能生成下一个插件\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+      [/五步按顺序排好/u, '四步按顺序排好'],
+      [/第 05 步不离开 DSH 就能生成一个新插件:/u, ''],
+    ],
+  }
+  for (const [file, replacements] of Object.entries(rules)) {
+    const path = resolve(dir, file)
+    if (!existsSync(path)) continue
+    let text = await readFile(path, 'utf8')
+    for (const [pattern, replacement] of replacements) text = text.replace(pattern, replacement)
     await writeFile(path, text)
   }
 }
@@ -625,6 +747,16 @@ async function makeHostOnly(dir, { name, title }) {
     manifest.scripts.smoke = 'node scripts/smoke-host.mjs'
   })
 
+  // A declared `meta.detail` whose document did not travel would replace the README
+  // fallback with a Retry error on the plugin's details page.
+  for (const locale of ['en', 'zh']) {
+    const file = resolve(dir, 'locale', `${locale}.json`)
+    if (!existsSync(file)) continue
+    await editJson(file, (json) => {
+      if (json?.meta !== null && typeof json.meta === 'object') delete json.meta.detail
+    })
+  }
+
   await writeFile(resolve(dir, 'tsdown.config.ts'), HOST_ONLY_TSDWN(name))
   await writeFile(resolve(dir, 'vitest.config.ts'), HOST_ONLY_VITEST)
 
@@ -650,11 +782,7 @@ scripts/smoke-host.mjs
 cordis.patch.yml      composition row
 tsdown.config.ts      host (ESM) build
 \`\`\``)
-    text = text.replace(/^- \*\*Both halves wired for real work\*\*[\s\S]*?(?=\n- |\n\n)/mu,
-      '- **Host only** — one Host entry with `Config` (live-editable, persisted) and a Typert Remote service; no browser half, no client bundle.')
-    // The Chinese README is generated from its own copy, not translated at build time.
-    text = text.replace(/^- \*\*两半都接好[\s\S]*?(?=\n- |\n\n)/mu,
-      '- **只有 Host 半区** — 一个带 `Config`(可热改、持久化)的 Host 入口和一个 Typert Remote 服务;没有浏览器端,也没有 client bundle。')
+    for (const [pattern, replacement] of HOST_ONLY_README_RULES[file] ?? []) text = text.replace(pattern, replacement)
     // The screenshots show a browser tab; `docs/images` is dropped for this shape.
     // Remaining sections describe the two-half starter; say so instead of rewriting prose.
     const banner = '> **Host-only variant.** This package has no browser half: ignore the client-bundle sections below.\n\n'
@@ -744,7 +872,10 @@ async function main() {
   if (options.hostOnly) await makeHostOnly(out, { name: options.name, title })
   else if (!options.screenshots) await stripScreenshots(out)
   await trimGeneratedReadme(out, { screenshots: !options.hostOnly && options.screenshots })
-  const display = await rewriteDisplayIdentity(out, { title })
+  // The README claims about step 05 and the generator are false in every generated
+  // shape; the host-only pass above already rewrote its own, larger set of claims.
+  if (!options.hostOnly) await trimGeneratedClaims(out)
+  const display = await rewriteDisplayIdentity(out, { title, command, hostOnly: options.hostOnly })
 
   const touched = [...rewritten.keys()].sort()
   console.log(`generated ${options.name} in ${out}`)

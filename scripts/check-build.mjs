@@ -47,5 +47,5 @@ if (missing.length > 0) {
   process.exit(1)
 }
 
-const entries = readFileSync(resolve(root, 'lib/index.js'), 'utf8').length
+const entries = statSync(resolve(root, 'lib/index.js')).size
 console.log(`ok: ${manifest.name} exports resolve; lib/index.js is ${entries} bytes and lib/types is present`)

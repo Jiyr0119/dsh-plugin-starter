@@ -7,8 +7,12 @@
  * 3. register a native right-sidebar tab whose body is a keyed slot entry carrying
  *    `locale` (the typed `t` seat) and an `inject` face — the panel receives its Host
  *    calls as props instead of importing module-level singletons;
- * 4. mount the handwritten Remote contribution, then wait for `remote.starter`;
- * 5. contribute one `/` command that opens the tab.
+ * 4. mount every contribution independently, so one refused registration cannot take
+ *    the others with it — slot writes go through `registerSlot()` (`register-slot.ts`),
+ *    which owns the explicit priority, the duplicate-apply guard and the catch that
+ *    keeps a delayed-declaration failure from becoming a boot-fatal microtask;
+ * 5. mount the handwritten Remote contribution, then wait for `remote.starter`;
+ * 6. contribute one `/` command that opens the tab.
  *
  * `apply()` is wrapped in a try/catch on purpose: a throwing entry during web boot
  * fails activation for the entire client, so a plugin must degrade, never crash.
@@ -16,14 +20,18 @@
  * Everything stateful lives in this closure. There is deliberately no module-level
  * `let`: a second client context would otherwise share the first one's services.
  */
-import { Component, type ReactNode } from 'react'
+import { Component, type JSX, type ReactNode } from 'react'
 import { COMMAND_NAME, PACKAGE_NAME, TAB_ID, TAB_KIND } from '../shared'
-import type { WatchRequest, WatchTick } from '../shared'
+import type { ScaffoldRequest, WatchRequest, WatchTick } from '../shared'
 import { DICTS, LOCALE_IDS } from './locales'
 import { Panel, type PanelProps } from './panel'
+import { registerSlot, type SlotsLike } from './register-slot'
 import {
   STARTER_CONTRIBUTION,
   callDescribe,
+  callInspect,
+  callInstalled,
+  callScaffold,
   callWatch,
   type DescribeOutcome,
   type RemoteLike,
@@ -33,25 +41,22 @@ import {
 /** Locale namespace: unique per plugin, never a built-in id. */
 const NS = 'dsh-plugin-starter'
 
+/**
+ * Shadowing rank for the keyed slots this plugin registers into.
+ *
+ * `sidebar.right.pane.tab` and `.title` are keyed slots whose cells are the tab id —
+ * this package's own name, unique per plugin — so the entries never share a cell with
+ * shipped UI and there is nothing to shadow. `0` is the platform default (shipped
+ * entries use it; the dynamic-package facade hands out negative ranks), but the
+ * template states it on purpose: omitting it leaves a second live copy of the same
+ * bundle colliding with the platform's "same cell + same priority throws" rule, and a
+ * future default change would then move this plugin into a cell it does not own.
+ */
+const SLOT_PRIORITY = 0
+
 interface LocaleLike {
   register(ns: string, locale: string, dict: Record<string, string>): () => void
   bind(ns: string): (key: string) => string
-}
-
-interface SlotsLike {
-  inject(name: string, fn: () => unknown): unknown
-  register(
-    options: {
-      name: string
-      id?: string
-      key?: string
-      order?: number
-      label?: string | (() => string)
-      locale?: string
-      inject?: () => Record<string, unknown>
-    },
-    component: (props: never) => ReactNode,
-  ): unknown
 }
 
 interface SidebarRightLike {
@@ -60,6 +65,8 @@ interface SidebarRightLike {
 
 interface SidebarRightTabsLike {
   register(definition: unknown): () => void
+  /** Present on the platform service; optional so an older composition still mounts. */
+  entries?(): readonly { id?: string }[]
 }
 
 interface CommandUiLike {
@@ -74,7 +81,7 @@ interface CommandUiLike {
 
 interface CtxLike {
   get(name: string): unknown
-  effect(fn: () => () => void): void
+  effect(fn: () => (() => void) | void): unknown
   inject(deps: string[], callback: (scope: unknown) => unknown): unknown
 }
 
@@ -91,7 +98,13 @@ class SafeBoundary extends Component<{ fallback: ReactNode; children?: ReactNode
   render(): ReactNode { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-/** Sidebar chip / guide icon, drawn inline (never import the platform primitives). */
+/**
+ * Sidebar chip / guide icon, drawn inline (never import the platform primitives).
+ *
+ * Placeholder on purpose: this is the template's star, not your plugin's identity. When
+ * you rename the package, replace the path with your own mark — the guide page draws it
+ * at 16px next to the platform's own tools.
+ */
 function StarGlyph({ size = 16, className }: { size?: number; className?: string }): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" className={className} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round">
@@ -167,59 +180,88 @@ function applyImpl(ctx: CtxLike): void {
   // ---------- native right-sidebar tab ----------
   try {
     ctx.inject(['sidebarRight', 'sidebarRightTabs'], (scope) => {
-      const services = scope as unknown as { sidebarRight?: SidebarRightLike; sidebarRightTabs?: SidebarRightTabsLike }
+      const services = scope as unknown as {
+        sidebarRight?: SidebarRightLike
+        sidebarRightTabs?: SidebarRightTabsLike
+        effect(fn: () => (() => void) | void): unknown
+      }
       const nav = services.sidebarRight
       const tabs = services.sidebarRightTabs
       if (nav === undefined || tabs === undefined) return
       sidebar = nav
-      const disposeType = tabs.register({
-        id: TAB_ID,
-        kind: TAB_KIND,
-        priority: 'extension',
-        // Switching tabs or collapsing the sidebar keeps the panel mounted, so its
-        // local state and scroll position survive.
-        keepMounted: true,
-        title: () => tr('tab.title'),
-        guide: [{
-          id: COMMAND_NAME,
-          order: 20,
-          title: () => tr('guide.title'),
-          description: () => tr('guide.description'),
-          icon: StarGlyph,
-        }],
-      })
+
+      // The tab *type* is its own registry cell: a second live copy of this bundle would
+      // make `tabs.register` throw "tab type id … is already registered". That throw
+      // must not abort the slot seats below, so it is both preflighted and isolated.
+      let disposeType: () => void = () => {}
+      const existing = typeof tabs.entries === 'function'
+        ? tabs.entries().find((definition) => definition.id === TAB_ID)
+        : undefined
+      if (existing !== undefined) {
+        console.warn(`[${NS}] tab type "${TAB_ID}" is already registered; skipping duplicate apply`)
+      } else {
+        try {
+          disposeType = tabs.register({
+            id: TAB_ID,
+            kind: TAB_KIND,
+            priority: 'extension',
+            // Switching tabs or collapsing the sidebar keeps the panel mounted, so its
+            // local state and scroll position survive.
+            keepMounted: true,
+            title: () => tr('tab.title'),
+            guide: [{
+              id: COMMAND_NAME,
+              order: 20,
+              title: () => tr('guide.title'),
+              description: () => tr('guide.description'),
+              icon: StarGlyph,
+            }],
+          })
+        } catch (error) {
+          console.error(`[${NS}] tab type registration failed; the tab is unavailable:`, error)
+        }
+      }
+
       // The body is a keyed slot entry: `locale` supplies the typed `t` seat and
       // `inject` supplies the two Host calls, both as props. A host-for-client
       // contribution may still be mounting, so the callbacks read `face` when called.
-      const disposeBody = slots.inject('sidebar.right.pane.tab', () => slots.register(
-        {
-          name: 'sidebar.right.pane.tab',
-          key: TAB_ID,
-          locale: NS,
-          inject: () => ({
-            describe: (): Promise<DescribeOutcome> => callDescribe(face),
-            watch: (request: WatchRequest, signal: AbortSignal): AsyncIterable<WatchTick> => callWatch(face, request, signal),
-          }),
-        },
-        PanelSeat as unknown as (props: never) => ReactNode,
-      )) as (() => void) | undefined
-      const disposeTitle = slots.inject('sidebar.right.pane.tab.title', () => slots.register(
-        { name: 'sidebar.right.pane.tab.title', key: TAB_ID, locale: NS },
-        ((props: TabTitleProps) => (
-          <SafeBoundary fallback={null}><TabTitle {...props} /></SafeBoundary>
-        )) as unknown as (props: never) => ReactNode,
-      )) as (() => void) | undefined
-      // Keyed slots use the tab id; the disposer returned by inject() must be called
-      // when the service remounts, otherwise the stale key keeps rendering.
+      // `registerSlot` states the priority, skips this package's own duplicate, reports
+      // a foreign occupant, and puts the controller on the service-scoped fiber: when
+      // the sidebar service remounts, the stale key is released instead of rendering.
+      const disposeBody = registerSlot(services, slots, {
+        name: 'sidebar.right.pane.tab',
+        key: TAB_ID,
+        locale: NS,
+        priority: SLOT_PRIORITY,
+        inject: () => ({
+          describe: (): Promise<DescribeOutcome> => callDescribe(face),
+          inspect: (target?: string) => callInspect(face, target),
+          listInstalled: () => callInstalled(face),
+          scaffold: (request: ScaffoldRequest) => callScaffold(face, request),
+          watch: (request: WatchRequest, signal: AbortSignal): AsyncIterable<WatchTick> => callWatch(face, request, signal),
+        }),
+      }, PanelSeat as unknown as (props: never) => ReactNode)
+      const disposeTitle = registerSlot(services, slots, {
+        name: 'sidebar.right.pane.tab.title',
+        key: TAB_ID,
+        locale: NS,
+        priority: SLOT_PRIORITY,
+      }, ((props: TabTitleProps) => (
+        <SafeBoundary fallback={null}><TabTitle {...props} /></SafeBoundary>
+      )) as unknown as (props: never) => ReactNode)
+      // Every cleanup is idempotent: the slots' own fiber effects may already have run
+      // when this injection scope is torn down.
       return () => {
-        try { disposeBody?.() } catch { /* already reclaimed */ }
-        try { disposeTitle?.() } catch { /* already reclaimed */ }
+        disposeBody()
+        disposeTitle()
         disposeType()
         if (sidebar === nav) sidebar = null
       }
     })
-  } catch {
-    // Older composition without the right sidebar: the plugin still loads.
+  } catch (error) {
+    // Older composition without the right sidebar: the plugin still loads, but say why
+    // the tab is missing instead of degrading silently.
+    console.warn(`[${NS}] right sidebar unavailable; the tab is not mounted:`, error)
   }
 
   // ---------- the slash command that opens the tab ----------
@@ -227,21 +269,27 @@ function applyImpl(ctx: CtxLike): void {
     ctx.inject(['commandUi'], (scope) => {
       const commandUi = (scope as unknown as { commandUi?: CommandUiLike }).commandUi
       if (commandUi === undefined) return
-      return commandUi.register({
-        name: COMMAND_NAME,
-        label: () => tr('command.label'),
-        description: () => tr('command.description'),
-        // The command only opens the tab, so it is offered only while the sidebar
-        // face is mounted; otherwise picking it would do nothing at all.
-        available: () => sidebar !== null,
-        ui: {
-          kind: 'action',
-          run: () => { sidebar?.openTab?.(TAB_KIND) },
-        },
-      })
+      try {
+        return commandUi.register({
+          name: COMMAND_NAME,
+          label: () => tr('command.label'),
+          description: () => tr('command.description'),
+          // The command only opens the tab, so it is offered only while the sidebar
+          // face is mounted; otherwise picking it would do nothing at all.
+          available: () => sidebar !== null,
+          ui: {
+            kind: 'action',
+            run: () => { sidebar?.openTab?.(TAB_KIND) },
+          },
+        })
+      } catch (error) {
+        console.error(`[${NS}] command registration failed; /${COMMAND_NAME} is unavailable:`, error)
+        return undefined
+      }
     })
-  } catch {
+  } catch (error) {
     // No command surface: the tab is still reachable from the guide page.
+    console.warn(`[${NS}] command surface unavailable:`, error)
   }
 
   // ---------- own Remote namespace ----------
@@ -274,7 +322,8 @@ function applyImpl(ctx: CtxLike): void {
       face = mounted
       scoped.effect(() => () => { face = null })
     })
-  } catch {
+  } catch (error) {
     // No Remote surface: the injected calls report `no-remote` instead of throwing.
+    console.warn(`[${NS}] Remote surface unavailable; Host calls report no-remote:`, error)
   }
 }

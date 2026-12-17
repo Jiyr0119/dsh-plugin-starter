@@ -1,6 +1,6 @@
 # DSH plugin pitfalls — English digest
 
-> The full list is [`checklist.md`](checklist.md) (Chinese, 31 entries, every one from a plugin that was really
+> The full list is [`checklist.md`](checklist.md) (Chinese, 38 entries, every one from a plugin that was really
 > published). This file is the English subset for the failures that are **silent**: nothing throws, nothing is
 > logged, and the plugin simply does not appear, does not update, or answers a different shape. If an entry here
 > and the full list disagree, the full list wins.
@@ -103,3 +103,28 @@ Cause: a build proves syntax only, and the runtime wiring is where the failures 
 Fix: what counts as done is unit tests, a DOM test, a real profile install with
 `--dump-config`, and opening the panel once in a browser — `pnpm test && pnpm typecheck && pnpm build &&
 pnpm smoke`, then `pnpm preflight`, then the browser.
+
+## Display metadata
+
+**17. The details page shows Retry, or a plugin row falls back to default artwork**
+Cause: a declared `meta.detail` names a missing, escaping or oversized document, or the document is not one
+image line — the details page shows the failure instead of the README fallback. An icon whose bytes do not
+decode (or exceed 256 KiB) silently falls back to the default artwork.
+Fix: keep `meta.detail` package-relative and `.md`, ship it inside `files` with one `![alt](preview.svg)`
+line and a self-contained image beside it, and draw the icon at 36×36 in the family palette.
+Guard: `test/metadata.test.ts`, and step 03 of the panel (`display.icon` / `display.detail`).
+
+## Slots
+
+**18. The second load of a plugin makes a tab — or a whole panel — vanish (#38)**
+Cause: the slot ledger throws when the same cell is registered at the same priority (`single` — the slot,
+`keyed` — the same key, `list` — the same id), and `slots.inject` rethrows a callback failure on the *delayed*
+declaration path from a `queueMicrotask` — no plugin `catch` sees it, and a failed required client entry
+takes web boot down. A market double install or a reloaded bundle hits exactly this on its second `apply()`,
+and the throw aborts every registration after it.
+Fix: go through `src/client/register-slot.ts` (`registerSlot`): state the `priority` explicitly (`-1` to
+shadow shipped UI, `0` for your own new key/id), preflight `entries()` (own leftover = duplicate apply →
+warn and skip; foreign occupant → `console.error` and skip), register inside `ctx.effect` + `slots.inject`,
+and catch inside the callback. Guard the tab-type registry the same way, and list every slot owner package in
+`dsh.client.inject`.
+Guard: `test/client-slots.test.ts`.

@@ -14,7 +14,7 @@
  * async-iterable instead of one value.
  */
 import { PACKAGE_NAME, STARTER_NAMESPACE } from '../shared'
-import type { Diagnostics, WatchRequest, WatchTick } from '../shared'
+import type { ContractFinding, ContractReport, Diagnostics, InspectRequest, InstalledList, InstalledPlugin, ScaffoldRequest, ScaffoldResult, WatchRequest, WatchTick } from '../shared'
 
 /** One Remote failure as it crosses the wire (a `RemoteError` instance on success paths). */
 export interface RemoteFailureLike {
@@ -71,9 +71,12 @@ export interface RemoteLike {
   readonly starter?: StarterFace
 }
 
-/** The mounted namespace face: one unary method and one stream. */
+/** The mounted namespace face: four unary methods and one stream. */
 export interface StarterFace {
   describe(signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
+  inspect(request: InspectRequest, signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
+  listInstalled(signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
+  scaffold(request: ScaffoldRequest, signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
   watch(request: WatchRequest, signal?: AbortSignal): AsyncIterable<unknown>
 }
 
@@ -93,9 +96,19 @@ export class StarterCallError extends Error {
   }
 }
 
+/** Result of one contract inspection, flattened for rendering. */
+export type ContractOutcome =
+  | { readonly ok: true; readonly report: ContractReport }
+  | { readonly ok: false; readonly code: string; readonly error: string }
+
 /** Result of one snapshot call, flattened for rendering. */
 export type DescribeOutcome =
   | { readonly ok: true; readonly diagnostics: Diagnostics }
+  | { readonly ok: false; readonly code: string; readonly error: string }
+
+/** Result of one generator run, flattened for rendering. */
+export type ScaffoldOutcome =
+  | { readonly ok: true; readonly result: ScaffoldResult }
   | { readonly ok: false; readonly code: string; readonly error: string }
 
 /**
@@ -123,6 +136,12 @@ function asString(value: unknown, field: string): string {
 /** Assert a finite number payload. */
 function asNumber(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new TypeError(`${field} must be a finite number`)
+  return value
+}
+
+/** Assert a boolean payload. */
+function asBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') throw new TypeError(`${field} must be a boolean`)
   return value
 }
 
@@ -163,6 +182,97 @@ const WATCH_TICK_CODEC = strictCodec<WatchTick>(
   'one tick of the probe stream.',
 )
 
+const INSPECT_REQUEST_CODEC = strictCodec<InspectRequest>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/inspect:request`,
+  (value) => {
+    if (value === undefined || value === null) return {}
+    const raw = asRecord(value, 'inspect.request')
+    return raw.package === undefined ? {} : { package: asString(raw.package, 'inspect.request.package') }
+  },
+  'target package name; omitted inspects this plugin.',
+)
+
+const INSTALLED_CODEC = strictCodec<InstalledList>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/listInstalled:result`,
+  (value) => {
+    const raw = asRecord(value, 'listInstalled.result')
+    if (!Array.isArray(raw.plugins)) throw new TypeError('listInstalled.result.plugins must be an array')
+    const plugins = raw.plugins.map((item, index): InstalledPlugin => {
+      const entry = asRecord(item, `listInstalled.result.plugins[${index}]`)
+      return {
+        name: asString(entry.name, `listInstalled.result.plugins[${index}].name`),
+        version: asString(entry.version, `listInstalled.result.plugins[${index}].version`),
+        client: entry.client === true,
+      }
+    })
+    return {
+      root: asString(raw.root, 'listInstalled.result.root'),
+      plugins,
+      canScaffold: raw.canScaffold === true,
+    }
+  },
+  'the plugins installed beside this one.',
+)
+
+const REPORT_CODEC = strictCodec<ContractReport>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/inspect:result`,
+  (value) => {
+    const raw = asRecord(value, 'inspect.result')
+    if (!Array.isArray(raw.findings)) throw new TypeError('inspect.result.findings must be an array')
+    const findings = raw.findings.map((item, index): ContractFinding => {
+      const entry = asRecord(item, `inspect.result.findings[${index}]`)
+      if (entry.level !== 'pass' && entry.level !== 'warn' && entry.level !== 'fail') {
+        throw new TypeError(`inspect.result.findings[${index}].level must be pass, warn or fail`)
+      }
+      const parsed: ContractFinding = {
+        id: asString(entry.id, `inspect.result.findings[${index}].id`),
+        level: entry.level,
+        detail: asString(entry.detail, `inspect.result.findings[${index}].detail`),
+        ...entry.fix === undefined ? {} : { fix: asString(entry.fix, `inspect.result.findings[${index}].fix`) },
+      }
+      return parsed
+    })
+    return {
+      checkedAt: asString(raw.checkedAt, 'inspect.result.checkedAt'),
+      package: asString(raw.package, 'inspect.result.package'),
+      root: asString(raw.root, 'inspect.result.root'),
+      findings,
+    }
+  },
+  'the installed package checked against the silent-failure rules.',
+)
+
+const SCAFFOLD_REQUEST_CODEC = strictCodec<ScaffoldRequest>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/scaffold:request`,
+  (value) => {
+    // Both fields are required, so there is no sensible default for a missing body:
+    // refusing here keeps a half-filled form from producing a package in the wrong place.
+    if (value === undefined || value === null) throw new TypeError('scaffold.request must be an object')
+    const raw = asRecord(value, 'scaffold.request')
+    return {
+      name: asString(raw.name, 'scaffold.request.name'),
+      directory: asString(raw.directory, 'scaffold.request.directory'),
+      ...raw.title === undefined ? {} : { title: asString(raw.title, 'scaffold.request.title') },
+      ...raw.hostOnly === undefined ? {} : { hostOnly: asBoolean(raw.hostOnly, 'scaffold.request.hostOnly') },
+    }
+  },
+  'new plugin package name, target directory, optional display title and host-only flag.',
+)
+
+const SCAFFOLD_RESULT_CODEC = strictCodec<ScaffoldResult>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/scaffold:result`,
+  (value) => {
+    const raw = asRecord(value, 'scaffold.result')
+    return {
+      ok: asBoolean(raw.ok, 'scaffold.result.ok'),
+      ...raw.code === undefined ? {} : { code: asString(raw.code, 'scaffold.result.code') },
+      directory: asString(raw.directory, 'scaffold.result.directory'),
+      output: asString(raw.output, 'scaffold.result.output'),
+    }
+  },
+  'one generator run: exit status, written (or refused) directory and combined output.',
+)
+
 /** The contribution mounted once per client context. */
 export const STARTER_CONTRIBUTION: StarterContribution = {
   package: PACKAGE_NAME,
@@ -177,6 +287,39 @@ export const STARTER_CONTRIBUTION: StarterContribution = {
       cancellation: { parameter: 'signal' },
       result: DIAGNOSTICS_CODEC,
       description: 'Snapshot the Host process: runtime, platform, pid, uptime and workspace.',
+    },
+    {
+      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/listInstalled`,
+      service: STARTER_NAMESPACE,
+      namespace: STARTER_NAMESPACE,
+      method: 'listInstalled',
+      invocation: { kind: 'direct' },
+      parameters: [],
+      cancellation: { parameter: 'signal' },
+      result: INSTALLED_CODEC,
+      description: 'List the DSH plugins installed beside this one.',
+    },
+    {
+      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/inspect`,
+      service: STARTER_NAMESPACE,
+      namespace: STARTER_NAMESPACE,
+      method: 'inspect',
+      invocation: { kind: 'direct' },
+      parameters: [{ name: 'request', wire: 'request', source: 'json', codec: INSPECT_REQUEST_CODEC }],
+      cancellation: { parameter: 'signal' },
+      result: REPORT_CODEC,
+      description: 'Check the installed package: bundle id, composition patch, exports, files, locale metadata.',
+    },
+    {
+      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/scaffold`,
+      service: STARTER_NAMESPACE,
+      namespace: STARTER_NAMESPACE,
+      method: 'scaffold',
+      invocation: { kind: 'direct' },
+      parameters: [{ name: 'request', wire: 'request', source: 'json', codec: SCAFFOLD_REQUEST_CODEC }],
+      cancellation: { parameter: 'signal' },
+      result: SCAFFOLD_RESULT_CODEC,
+      description: 'Generate a new plugin from this template: rename it and write it to the target directory.',
     },
     {
       id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/watch`,
@@ -212,6 +355,75 @@ export async function callDescribe(face: StarterFace | null): Promise<DescribeOu
     return { ok: true, diagnostics: DIAGNOSTICS_CODEC.create().parse(result.value) }
   } catch (error) {
     return { ok: false, code: 'bad-response', error: String((error as Error)?.message ?? error) }
+  }
+}
+
+/**
+ * Call `starter.inspect` and flatten the outcome for the panel.
+ * @param face - the mounted namespace, or null while it is absent.
+ * @returns a renderable report or failure. Never throws.
+ */
+export async function callInspect(face: StarterFace | null, target?: string): Promise<ContractOutcome> {
+  if (face === null) return { ok: false, code: 'no-remote', error: 'the starter Remote is not mounted' }
+  try {
+    const result = await face.inspect(target === undefined || target.length === 0 ? {} : { package: target })
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: result.error?.code ?? 'remote-failed',
+        error: result.error?.message ?? 'the Host refused the call',
+      }
+    }
+    return { ok: true, report: REPORT_CODEC.create().parse(result.value) }
+  } catch (error) {
+    return { ok: false, code: 'bad-response', error: String((error as Error)?.message ?? error) }
+  }
+}
+
+/**
+ * Call `starter.scaffold` and flatten the outcome for the panel.
+ *
+ * A refused request is still a successful call: the Host answers with
+ * `{ ok: false, directory, output }` rather than a Remote failure, so the panel can show
+ * the generator's own diagnostic. Only a missing namespace, a malformed envelope or a
+ * transport failure becomes `{ ok: false }`.
+ *
+ * @param face - the mounted namespace, or null while it is absent.
+ * @param request - package name, target directory and the two optional fields.
+ * @returns a renderable generator result or failure. Never throws.
+ */
+export async function callScaffold(face: StarterFace | null, request: ScaffoldRequest): Promise<ScaffoldOutcome> {
+  if (face === null) return { ok: false, code: 'no-remote', error: 'the starter Remote is not mounted' }
+  try {
+    const result = await face.scaffold(SCAFFOLD_REQUEST_CODEC.create().parse(request))
+    if (!result.ok) {
+      return {
+        ok: false,
+        code: result.error?.code ?? 'remote-failed',
+        error: result.error?.message ?? 'the Host refused the call',
+      }
+    }
+    return { ok: true, result: SCAFFOLD_RESULT_CODEC.create().parse(result.value) }
+  } catch (error) {
+    return { ok: false, code: 'bad-response', error: String((error as Error)?.message ?? error) }
+  }
+}
+
+/**
+ * List the plugins installed beside this one.
+ * @param face - the mounted namespace, or null while it is absent.
+ * @returns the installed list, or null when there is no answer yet. A missing answer is
+ *   *not* the same as "this package has no generator": the panel keeps its generator step
+ *   visible and retries, because hiding it on a first-render race is permanent.
+ */
+export async function callInstalled(face: StarterFace | null): Promise<InstalledList | null> {
+  if (face === null) return null
+  try {
+    const result = await face.listInstalled()
+    if (!result.ok) return null
+    return INSTALLED_CODEC.create().parse(result.value)
+  } catch {
+    return null
   }
 }
 

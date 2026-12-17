@@ -1,13 +1,16 @@
 /**
  * The `starter` Typert Remote service.
  *
- * Two methods, chosen to be the two wire shapes a real plugin needs:
+ * The wire shapes a real plugin needs:
  *
  * - `describe` — unary: one snapshot of the Host process. It declares the reserved
  *   final `signal` parameter, so the gateway hands it a cancellation channel.
  * - `watch` — stream: an async generator of ticks, decorated with
  *   `@Remote({ mode: 'stream' })`. The gateway multiplexes it over the stream socket
  *   and stops it when the client aborts.
+ *
+ * `listInstalled`, `inspect` and `scaffold` are plain unary methods on the same
+ * service: they read the installed package and drive the generator this package ships.
  *
  * Inheriting `TypertRemoteService` and marking a public method with `@Remote` is all
  * the wiring a third-party Host half needs: the gateway discovers the endpoint through
@@ -21,10 +24,15 @@
  *
  * @module @jiyr0119/dsh-plugin-starter/host/remote
  */
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { DEFAULT_INTERVAL_MS, DEFAULT_TICKS, STARTER_NAMESPACE } from '../shared'
-import type { Diagnostics, WatchRequest, WatchTick } from '../shared'
+import type { ContractFinding, ContractReport, Diagnostics, InspectRequest, InstalledList, ScaffoldRequest, ScaffoldResult, WatchRequest, WatchTick } from '../shared'
+import { findModulesRoot, findPackageRoot, inspectInstalled, scanInstalled } from './inspect'
+import { runScaffold } from './scaffold'
 import type { StarterConfig } from '../index'
 import { readField } from './config'
 import { BadRequestError, parseWatchRequest } from './request'
@@ -68,6 +76,62 @@ export class StarterService extends TypertRemoteService {
       workspace: hideWorkspace ? null : process.cwd(),
       at: new Date().toISOString(),
     }
+  }
+
+  /**
+   * Check the installed package against the silent-failure rules in `docs/checklist.md`.
+   *
+   * This is the method the demo is really about: it reads the copy the profile mounted,
+   * so it reports what the running plugin actually ships, not what the repository says.
+   * @param signal - cancellation channel owned by the gateway.
+   * @returns one report; a package root that cannot be found is itself a finding.
+   */
+  @Remote
+  async listInstalled(signal: AbortSignal): Promise<InstalledList> {
+    signal.throwIfAborted()
+    const root = findPackageRoot(dirname(fileURLToPath(import.meta.url)))
+    const modules = root === null ? null : findModulesRoot(root)
+    const canScaffold = root !== null && existsSync(join(root, 'scripts', 'scaffold.mjs'))
+    return modules === null ? { root: '', plugins: [], canScaffold } : { ...scanInstalled(modules), canScaffold }
+  }
+
+  @Remote
+  async inspect(request: InspectRequest, signal: AbortSignal): Promise<ContractReport> {
+    signal.throwIfAborted()
+    const target = typeof request?.package === 'string' ? request.package : undefined
+    const root = findPackageRoot(dirname(fileURLToPath(import.meta.url)))
+    if (root === null) {
+      const orphan: ContractFinding = {
+        id: 'identity.manifest',
+        level: 'fail',
+        detail: 'package root not found from the running Host module',
+        fix: 'install the built package, not a loose module',
+      }
+      return { checkedAt: new Date().toISOString(), package: '', root: '', findings: [orphan] }
+    }
+    return inspectInstalled(root, target)
+  }
+
+  /**
+   * Generate a new plugin from this template with the bundled generator.
+   *
+   * The browser half never touches the filesystem: it sends the target directory and
+   * the name, and this method expands `~`, validates the name and runs the generator —
+   * `{ ok: false }` describes both a refused request and a failed run.
+   * @param request - `{ name, directory, title?, hostOnly? }` from the panel.
+   * @param signal - cancellation channel owned by the gateway.
+   * @returns the generator outcome; a package root that cannot be found is itself a
+   *   failed result rather than a rejection.
+   */
+  @Remote
+  async scaffold(request: ScaffoldRequest, signal: AbortSignal): Promise<ScaffoldResult> {
+    signal.throwIfAborted()
+    const root = findPackageRoot(dirname(fileURLToPath(import.meta.url)))
+    if (root === null) {
+      const directory = typeof request?.directory === 'string' ? request.directory : ''
+      return { ok: false, directory, output: 'package root not found from the running Host module' }
+    }
+    return runScaffold(root, request)
   }
 
   /**

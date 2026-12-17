@@ -2,7 +2,7 @@
 /**
  * Point this package's platform dependencies at one DSH line, then run the checks.
  *
- * The starter pins the platform packages it compiles against (`0.2.2-rc.5`) because
+ * The starter pins the platform packages it compiles against (`0.3.0-rc.2`) because
  * that is the release line it was written for. That pin is also its blind spot: when
  * the next line ships, nothing here notices until someone installs it by hand. This
  * script is the reproducible way to ask the question.
