@@ -47,5 +47,24 @@ if (missing.length > 0) {
   process.exit(1)
 }
 
+// The CSS-module injection has to survive a hot update: a reloaded bundle sees the
+// previous bundle's `<style data-plugin-css=...>` tag already in the document. The
+// artifact must reuse that tag and replace its textContent in place (only when the CSS
+// differs); gating the write behind `querySelector(...) === null` skips it silently.
+const clientPath = resolve(root, 'lib/client.js')
+if (manifest.dsh?.client !== undefined && existsSync(clientPath)) {
+  const client = readFileSync(clientPath, 'utf8')
+  const legacyGuard = /querySelector\([^\n]*\)\s*===\s*null/u
+  if (legacyGuard.test(client)) {
+    console.error('check-build failed: lib/client.js still gates CSS module injection behind `querySelector(...) === null`')
+    console.error('  hint: a hot-updated bundle would keep the previous stylesheet until a full reload')
+    process.exit(1)
+  }
+  if (!/textContent\s*!==\s*css/u.test(client) || !/textContent\s*=\s*css/u.test(client)) {
+    console.error('check-build failed: lib/client.js has no conditional in-place CSS update (`textContent !== css`)')
+    process.exit(1)
+  }
+}
+
 const entries = statSync(resolve(root, 'lib/index.js')).size
 console.log(`ok: ${manifest.name} exports resolve; lib/index.js is ${entries} bytes and lib/types is present`)

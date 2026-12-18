@@ -1,6 +1,6 @@
 # Roadmap
 
-> 基线:**v0.8.2(待发布;npm `latest` 为 v0.8.1)** · 目标平台:**DSH 0.3.0-rc.3**
+> 基线:**v0.8.3(待发布;npm `latest` 为 v0.8.1)** · 目标平台:**DSH 0.3.0-rc.3**
 
 本文件只写**已经核对过平台能力**的条目:每条都注明依据与验收条件,不为了加功能而加功能。
 This roadmap lists work grounded in verified platform capabilities, with an acceptance check per item.
@@ -28,6 +28,7 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 | 0.8.0 | 展示元数据统一:家族图标、`meta.detail` 与详情文档/预览图;契约检查新增 `display.icon`/`display.detail` 并改为结构化解码(SVG 良构、PNG CRC、JPEG/WebP 完整性、realpath 路径边界);生成包文案按形态改写;`canScaffold` 首开竞态修复;发布前收口生成/检查目录边界(拒绝 `~/.dsh`、profile、模板内部与非空目录)、复制/表单/旧报告无障碍;面板体验打磨(修法可见、生成表单必填与播报、契约检查退避、390px 换行、焦点环);测试 72→167 |
 | 0.8.1 | 槽位注册崩溃安全:显式 `priority`、`entries()` 预检、逐点 catch、控制器交给 `ctx.effect`;新增 `src/client/register-slot.ts` 与 `test/client-slots.test.ts`;测试 167→177 |
 | 0.8.2 | 收尾加固:`scaffold` 标题限长(≤120)并拒换行/控制字符、目录 realpath 边界补测;`showWorkspacePath` 默认 `false`,工作目录与诊断根路径仅在显式开启后回传;兼容矩阵 `next`/`alpha` 先 probe,上游未发布则带原因跳过、`pinned` 始终真跑且真红;占位文字对比度升到 `label-secondary`;截图说明如实标注未重拍;测试 177→197 |
+| 0.8.3 | 热修 CSS Modules 热更新:注入片段改为「已有 `style[data-plugin-css]` 即复用并就地改写 `textContent`(内容不同才写),不存在才创建/追加」,保留 `dataset`/tagId 与 `[hash]_[local]`;新增 DOM 回归(`test/dom/css-injection.test.tsx`,先红后绿)、`smoke-client` 用真实构建产物做旧标签热重跑、`check:build` 静态拒绝旧 `querySelector(...) === null` 包裹;生成器全量与 host-only 形态继承/清理;测试 197→202 |
 
 ## 2. 下一步 / Next
 

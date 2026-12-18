@@ -151,12 +151,18 @@ const client: UserConfig = {
         return [
           `const css = ${JSON.stringify(code.toString())};`,
           `const tagId = ${JSON.stringify(tagId)};`,
-          `if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {`,
-          `  const tag = document.createElement('style');`,
-          `  tag.dataset.plugin = ${JSON.stringify(ID)};`,
-          '  tag.dataset.pluginCss = tagId;',
-          '  tag.textContent = css;',
-          '  document.head.appendChild(tag);',
+          `if (typeof document !== 'undefined') {`,
+          // Hot updates run this snippet again while the previous bundle's tag is still
+          // in the document. Reuse that tag and replace its CSS in place (only when the
+          // content differs); a full reload must not be needed for a style change.
+          `  let tag = document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']');`,
+          `  if (tag === null) {`,
+          `    tag = document.createElement('style');`,
+          `    tag.dataset.plugin = ${JSON.stringify(ID)};`,
+          `    tag.dataset.pluginCss = tagId;`,
+          `    document.head.appendChild(tag);`,
+          `  }`,
+          `  if (tag.textContent !== css) tag.textContent = css;`,
           '}',
           `export default ${JSON.stringify(classMap)};`,
         ].join('\n')

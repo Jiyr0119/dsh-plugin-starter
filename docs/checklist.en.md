@@ -1,6 +1,6 @@
 # DSH plugin pitfalls — English digest
 
-> The full list is [`checklist.md`](checklist.md) (Chinese, 38 entries, every one from a plugin that was really
+> The full list is [`checklist.md`](checklist.md) (Chinese, 39 entries, every one from a plugin that was really
 > published). This file is the English subset for the failures that are **silent**: nothing throws, nothing is
 > logged, and the plugin simply does not appear, does not update, or answers a different shape. If an entry here
 > and the full list disagree, the full list wins.
@@ -128,3 +128,15 @@ warn and skip; foreign occupant → `console.error` and skip), register inside `
 and catch inside the callback. Guard the tab-type registry the same way, and list every slot owner package in
 `dsh.client.inject`.
 Guard: `test/client-slots.test.ts`.
+
+## CSS modules
+
+**19. A sibling plugin hot-updates, but its styles stay stale until a full reload (#39)**
+Cause: the CSS-module injection snippet only created the `<style data-plugin-css=...>` tag when
+`document.querySelector(...) === null`. A hot-updated bundle reruns the snippet while the previous bundle's
+tag is still in the document, so the insertion is skipped and the old CSS remains.
+Fix: look the tag up by `data-plugin-css`, reuse it when present and rewrite `textContent` only when the CSS
+differs; create and append it (with `dataset.plugin` / `dataset.pluginCss`) only when missing. Keep the
+`[hash]_[local]` class-name pattern. Guard: `test/dom/css-injection.test.tsx` runs the generated snippet
+against a page holding the old tag, `pnpm smoke` reruns the built `lib/client.js` the same way, and
+`pnpm run check:build` rejects the old `querySelector(...) === null` wrapper in the artifact.

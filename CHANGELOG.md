@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.8.3] - 2026-12-18
+
+> 线上热修：CSS Modules 在同级插件热更新后样式不更新，必须整页刷新。根因是 `tsdown.config.ts` 的
+> `dsh-css-modules-inline` 只在页面上还没有对应 `<style>` 标签时注入；新 bundle 看到旧 bundle 留下的标签
+> 就整段跳过。模板与由它生成的插件都带这段代码，一起修掉，并补上先红后绿的回归与构建后检查。
+
+### 修复 Fixed
+
+- **CSS Modules 热更新就地替换，不再依赖整页刷新** — `tsdown.config.ts` 的 `dsh-css-modules-inline` 原先写成
+  `if (document.querySelector('style[data-plugin-css=...]') === null) { 创建并写 textContent }`；热更新重跑
+  新 bundle 时旧标签仍在文档里，`querySelector` 不为 `null`，新 CSS 被跳过。现在改为按 `data-plugin-css`
+  查已有标签：存在就复用（仅当 `tag.textContent !== css` 时才写 `textContent`），不存在才
+  `createElement('style')`、写 `dataset.plugin` / `dataset.pluginCss`、`appendChild`。`dataset`、tagId 与
+  `[hash]_[local]` 类名 pattern 保持不变；所有生成的插件（全量与 host-only 形态由生成器继承或清理）同步生效。
+- **构建后检查覆盖真实产物** — `scripts/check-build.mjs` 静态读取 `lib/client.js`，若仍出现
+  `querySelector(...) === null` 守卫或缺少条件式 `textContent` 写入则失败；`scripts/smoke-client.mjs` 用
+  jsdom 先跑一次 bundle 生成 `<style>`，把其 `textContent` 改成旧 CSS 后再跑一次 factory，断言复用同一标签、
+  只有一个标签、内容已更新且 `dataset` 保留。
+
+### 测试 Tests
+
+- **197 → 202**：新增 `test/dom/css-injection.test.tsx`（5 例，jsdom 执行真实 `dsh-css-modules-inline` 的
+  `load()` 产物）：① 已有旧标签时就地替换、标签唯一、dataset/tagId 保留；② 内容相同不写 `textContent`
+  （setter 计数 0）、内容不同只写一次（计数 1）；③ 无标签时创建并追加到 `head`；④ 类名保持
+  `<hash>_<local>`；⑤ 静态断言生成片段不再把 `textContent` 写入包在 `querySelector(...) === null` 里，
+  仅创建块可含 null 守卫。先红（旧实现 3 项失败：旧标签未更新、写入计数 0、静态旧模式；无标签创建/类名
+  pattern 2 项通过）后绿（5 项全通过）。
+- **生成包回归**：`test/scaffold.test.ts` 的全量生成包继承新 `tsdown.config.ts` 与新测试，host-only 形态随
+  `test/dom` 一并删除；两种生成包各自 `pnpm test`、`pnpm typecheck`、`pnpm build`、`pnpm check:build`、
+  `pnpm smoke` 通过。
+
+### 文档 Docs
+
+- README/README.zh 新增规则 13（CSS Modules 热更新就地替换）、测试表加入 `test/dom/css-injection.test.tsx`、
+  用例数 197→202；`docs/checklist.md` 新增 #39 与 `docs/checklist.en.md` 对应条目（38→39）；ROADMAP 基线
+  与 0.8.3 行补记；`package.json` 0.8.2→0.8.3。
+
 ## [0.8.2] - 2026-12-18
 
 > 收尾加固。补齐生成器/契约检查的边界与标题校验，默认不再回传宿主路径；兼容矩阵把「上游版本尚未发布」

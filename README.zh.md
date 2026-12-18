@@ -19,7 +19,7 @@
 | 源码 | 手写 JS + `client.js` | TSX 编译成 loader bundle + 纯 Node ESM |
 | 改名 | 手改约 10 处 | 一条命令重写身份、八种语言与 README |
 | 构建 | 「用部署方的工具链」 | tsdown + lightningcss、`check:build`、`exports` 真能解析 |
-| 测试 | 无 | 197 个用例:身份一致、语言对齐、请求校验、平台契约、展示元数据、DOM、契约检查、兼容探测 |
+| 测试 | 无 | 202 个用例:身份一致、语言对齐、请求校验、平台契约、展示元数据、DOM、契约检查、兼容探测 |
 | 升级 | 等用户报错 | 每天三腿矩阵(pinned / next / alpha),cordis 从平台自己的 peer 读 |
 | 详情页 | 回退到 README | 一行配图的详情文档(`meta.detail`)+ 家族图标,两者都由契约检查守住 |
 | 装完之后 | — | 契约检查读 profile 里真正挂载的那一份,报出那些不吭声的失败 |
@@ -106,7 +106,7 @@ src/
   client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 197 个单元 + DOM + 契约用例
+test/                 202 个单元 + DOM + 契约用例
 locale/{en,zh}.json   插件管理的标题/描述/详情文档
 icon.svg              36×36 家族图标,以 ./icon 导出
 docs/DETAIL.md        `meta.detail` 指向的详情文档
@@ -141,7 +141,7 @@ CI 用的是 Node 24,也就是本模板验证过的那套组合。
 
 ```bash
 pnpm install
-pnpm test        # 197 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、展示元数据、DOM、兼容探测
+pnpm test        # 202 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、展示元数据、DOM、兼容探测
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
@@ -256,6 +256,7 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 | `test/request.test.ts` | 示例 | 按你自己的入参校验重写 |
 | `test/host-service.test.ts` | 示例 | 重写 —— 断言的是 `describe`/`watch` 的返回 |
 | `test/dom/panel.test.tsx` | 示例 | 重写 —— 渲染的是示例面板 |
+| `test/dom/css-injection.test.tsx` | 护栏 | 保留 —— 热更新就地替换已有 style 标签的 CSS |
 | `test/guards.test.ts` | 护栏 | 保留 —— 槽位 disposer、`apply()` 不许抛出 |
 | `test/client-slots.test.ts` | 护栏 | 保留 —— 槽位账本语义:priority、重复 apply 幂等、单点失败隔离 |
 | `test/static-guards.test.ts` | 护栏 | 保留 —— 不许字面量颜色、`shared.ts` 不许浏览器全局 |
@@ -309,6 +310,10 @@ cordis 版本**从 DSH 包自身的 peer 依赖读取**,不靠猜:`0.3.0-rc.2` �
 12. **每一次槽位注册都走 `registerSlot()`**(`src/client/register-slot.ts`):调用点显式写出 `priority` 并
     注明理由;先用 `entries()` 预检,第二次装载时跳过而不是抛错;控制器交给 `ctx.effect`;注册调用在
     inject 回调内部 catch —— 延迟声明路径是 `queueMicrotask` 里裸抛,插件的 `try`/`catch` 接不住。
+13. **CSS Modules 热更新就地替换。** bundle 注入的 `<style data-plugin-css="<包名>/<文件>.css">` 在页面里已存在时
+    复用该标签,只在 CSS 内容不同时改写 `textContent`,不再「只有查不到标签才注入」。热更新后的 bundle
+    无需整页刷新就能生效;`test/dom/css-injection.test.tsx` 用带旧标签的页面执行生成片段,构建后检查再守住
+    真实的构建产物。
 
 ## 发布
 

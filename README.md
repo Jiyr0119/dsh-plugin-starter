@@ -21,7 +21,7 @@ engineering around it:
 | source | hand-written JS + `client.js` | TSX compiled to a loader bundle + plain-node ESM |
 | rename | hand-edit ~10 files | one command rewrites identity, eight locales and the README |
 | build | "use your deployment tooling" | tsdown + lightningcss, `check:build`, `exports` that resolve |
-| tests | none | 197 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check, compatibility probe |
+| tests | none | 202 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check, compatibility probe |
 | upgrade | users find out | daily three-leg matrix (pinned / next / alpha), cordis read from the platform's own peer |
 | plugin details | README fallback | a one-image detail document (`meta.detail`) plus an icon from the shared family, both checked by the contract check |
 | after install | — | the contract check reads the mounted copy and reports the failures that say nothing |
@@ -110,8 +110,9 @@ current panel see [Live panel](#live-panel).
   repository's own generator. It answers with `{ ok, directory, output }` — the generated directory and the
   tail of the combined stdout/stderr, or the reason it failed. The target directory must be empty or not
   exist yet.
-- **A post-build smoke check** — actually loads `lib/client.js`, asserts the bundle id, and calls `apply()`
-  against a stub client context.
+- **A post-build smoke check** — actually loads `lib/client.js`, asserts the bundle id, calls `apply()`
+  against a stub client context, and re-runs the bundle against a page holding the old style tag to prove a
+  hot update replaces the CSS in place.
 - **Docs with the pitfalls** — [`docs/checklist.md`](docs/checklist.md) lists every trap this scaffold encodes,
   with the symptom and the fix; [`docs/checklist.en.md`](docs/checklist.en.md) is the English digest of the
   ones that fail silently.
@@ -128,7 +129,7 @@ src/
   client/panel.tsx    snapshot + cancellable probe (DOM tested)
   client/remote.ts    handwritten descriptors: unary + stream ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 197 unit + DOM + contract cases
+test/                 202 unit + DOM + contract cases
 locale/{en,zh}.json   Plugin Manager title/description/detail
 icon.svg              36×36 family icon, exported as ./icon
 docs/DETAIL.md        the detail document meta.detail points at
@@ -165,7 +166,7 @@ still runs; CI uses Node 24, which is the combination this template is verified 
 
 ```bash
 pnpm install
-pnpm test        # 197 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM, compat probe
+pnpm test        # 202 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM, compat probe
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -288,6 +289,7 @@ you replace it. That is a signal, not a regression.
 | `test/request.test.ts` | demo | rewrite with your own payload validation |
 | `test/host-service.test.ts` | demo | rewrite — asserts what `describe` and `watch` return |
 | `test/dom/panel.test.tsx` | demo | rewrite — renders the demo panel |
+| `test/dom/css-injection.test.tsx` | guard | keep — a hot update replaces the existing style tag's CSS in place |
 | `test/guards.test.ts` | guard | keep — slot disposers, `apply()` never throws |
 | `test/client-slots.test.ts` | guard | keep — slot ledger semantics: priority, idempotent re-apply, failure isolation |
 | `test/static-guards.test.ts` | guard | keep — no literal colours, no browser globals in `shared.ts` |
@@ -351,6 +353,11 @@ without editing `package.json`.
     with its reason beside the call, an `entries()` preflight so a second live copy skips instead of throwing,
     the controller owned by `ctx.effect`, and the register call caught inside the injection callback — the
     delayed-declaration path is a `queueMicrotask` rethrow that no plugin `try`/`catch` can see.
+13. **CSS modules hot-update in place.** The bundle's `<style data-plugin-css="<package>/<file>.css">` tag is
+    reused when it already exists — its `textContent` is replaced only when the CSS differs — instead of
+    injecting only when no matching tag exists. A hot-updated bundle therefore shows its new styles without a
+    full reload; `test/dom/css-injection.test.tsx` runs the generated snippet against a page with the old tag,
+    and the post-build checks guard the real built bundle.
 
 ## Publishing
 

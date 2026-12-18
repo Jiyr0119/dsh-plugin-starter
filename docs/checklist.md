@@ -216,3 +216,13 @@ module table 解析，编译期看不到真实签名。
 (本模板的 `sidebar.right.pane.tab` / `.title` 属于 `@deepseek-ai/dsh-client-ui-sidebar-right`)。
 `test/client-slots.test.ts` 用忠实复刻账本语义的测试替身守住顺序置换、重复 apply + dispose、
 单点失败隔离,以及 owner 包覆盖。
+
+**39. 同级插件热更新后样式不生效,必须整页刷新;构建产物里的 CSS 模块只在「页面还没有这个 style 标签」时注入**
+原因：注入片段写成「`document.querySelector('style[data-plugin-css=...]') === null` 才创建标签并写入
+`textContent`」。热更新会重新执行新 bundle，但旧 bundle 注入的 `<style>` 还在页面里，`querySelector` 不为
+`null`，新 CSS 被整段跳过，直到整页刷新才生效。
+做法：按 `data-plugin-css` 查已有标签；存在就复用，仅在 `tag.textContent !== css` 时改写 `textContent`；
+不存在才 `createElement('style')`、写 `dataset.plugin` / `dataset.pluginCss` 并 `appendChild`。类名 pattern
+保持 `[hash]_[local]`。`test/dom/css-injection.test.tsx` 用带旧标签的文档执行 `dsh-css-modules-inline` 的
+`load()` 产物，`smoke-client` 对构建后的 `lib/client.js` 做同样的热重跑，`check:build` 静态拒绝把
+`textContent` 写入包在旧的 `querySelector(...) === null` 守卫里。
