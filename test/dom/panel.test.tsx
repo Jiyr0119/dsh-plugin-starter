@@ -333,7 +333,28 @@ describe('contract check', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalled())
     const copied = String(writeText.mock.calls[0]?.[0] ?? '')
     expect(copied).toContain('checked 2026-01-01T00:00:00.000Z')
+    expect(copied).toContain('root /tmp/pkg')
     expect(copied).toContain('fail\tmanifest.patch\tscoped name is unquoted')
+  })
+
+  it('leaves the root line out of the copied report when the Host hides paths', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const hidden = async (): Promise<ContractOutcome> => {
+      const base = report()
+      if (!base.ok) return base
+      return { ...base, report: { ...base.report, root: '' } }
+    }
+
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={hidden} />)
+    await screen.findByText('panel.contract.id.manifest.patch')
+    const [first] = screen.getAllByRole('button', { name: /panel\.copy/u })
+    fireEvent.click(first as HTMLElement)
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const copied = String(writeText.mock.calls[0]?.[0] ?? '')
+    expect(copied).toContain('checked 2026-01-01T00:00:00.000Z')
+    expect(copied).not.toContain('root ')
   })
 
   it('shows the fix next to a finding that needs one', async () => {
@@ -481,6 +502,45 @@ describe('plugin generator', () => {
     expect(scaffold).not.toHaveBeenCalled()
     expect(screen.getByText('panel.scaffold.error.directory')).not.toBeNull()
     expect(screen.queryByText('panel.scaffold.error.name')).toBeNull()
+  })
+
+  it('validates the optional display title before asking the Host', async () => {
+    const scaffold = vi.fn(async (_request: ScaffoldRequest): Promise<ScaffoldOutcome> => ({
+      ok: true,
+      result: { ok: true, directory: '/tmp/todo-panel', output: 'created' },
+    }))
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={inspectOk} scaffold={scaffold} />)
+
+    const name = screen.getByLabelText('panel.scaffold.name')
+    const directory = screen.getByLabelText('panel.scaffold.directory')
+    const title = screen.getByLabelText('panel.scaffold.title') as HTMLInputElement
+    const form = name.closest('form') as HTMLFormElement
+    fireEvent.change(name, { target: { value: '@acme/todo-panel' } })
+    fireEvent.change(directory, { target: { value: '~/dsh-plugins/todo-panel' } })
+
+    // 121 characters: over the limit the Host also enforces.
+    fireEvent.change(title, { target: { value: 'x'.repeat(121) } })
+    fireEvent.submit(form)
+    expect(scaffold).not.toHaveBeenCalled()
+    expect(title.getAttribute('aria-invalid')).toBe('true')
+    expect(title.getAttribute('aria-describedby')).toBeTruthy()
+    expect(screen.getByText('panel.scaffold.error.title-invalid')).not.toBeNull()
+
+    // A control character cannot be typed into a single-line input but can arrive by
+    // paste or a synthetic change event.
+    fireEvent.change(title, { target: { value: 'Bad\u0007Title' } })
+    fireEvent.submit(form)
+    expect(scaffold).not.toHaveBeenCalled()
+    expect(screen.getByText('panel.scaffold.error.title-invalid')).not.toBeNull()
+
+    fireEvent.change(title, { target: { value: 'Todo Panel' } })
+    fireEvent.submit(form)
+    await waitFor(() => expect(scaffold).toHaveBeenCalledWith({
+      name: '@acme/todo-panel',
+      directory: '~/dsh-plugins/todo-panel',
+      title: 'Todo Panel',
+      hostOnly: false,
+    }))
   })
 
   it('localizes a Host refusal code instead of showing the English fallback', async () => {

@@ -335,6 +335,19 @@ describe('scaffold', () => {
     )).toThrow()
   })
 
+  it('refuses a display title over 120 characters or with line breaks', () => {
+    for (const title of ['x'.repeat(121), 'Two\nLines', 'Trailing newline\n', 'LS\u2028here', 'Tab\there']) {
+      expect(
+        () => generate(['--name', '@acme/bad-title', '--title', title]),
+        JSON.stringify(title),
+      ).toThrow()
+    }
+    // The limit is inclusive and applies to the trimmed title.
+    const limit = 'T'.repeat(120)
+    const out = generate(['--name', '@acme/title-limit', '--title', limit])
+    expect((JSON.parse(text(join(out, 'locale/en.json'))) as { meta: { title: string } }).meta.title).toBe(limit)
+  })
+
   it('refuses an invalid package name', () => {
     const base = mkdtempSync(join(tmpdir(), 'dsh-scaffold-'))
     created.push(base)

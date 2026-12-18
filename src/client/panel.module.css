@@ -551,7 +551,11 @@
 }
 
 .input::placeholder {
-  color: var(--dsw-alias-label-dimmed);
+  /* Placeholder text is informational copy, not a disabled control: it must meet 4.5:1
+     in both themes. `label-dimmed` is reserved for `:disabled`; `opacity: 1` stops
+     Firefox from thinning the colour further. */
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
 }
 
 .input:focus-visible {

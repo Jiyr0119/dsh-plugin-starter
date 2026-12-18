@@ -16,14 +16,15 @@ const resolve = (input: Record<string, unknown>): Resolved => Config(input) as u
 describe('Config', () => {
   it('resolves defaults', () => {
     const value = resolve({})
-    expect(value.showWorkspacePath.get()).toBe(true)
+    // Host paths are opt-in: a fresh profile does not expose the working directory.
+    expect(value.showWorkspacePath.get()).toBe(false)
     expect(value.ticks.get()).toBe(DEFAULT_TICKS)
     expect(value.tickIntervalMs.get()).toBe(DEFAULT_INTERVAL_MS)
   })
 
   it('keeps explicit values', () => {
-    const value = resolve({ showWorkspacePath: false, ticks: 2, tickIntervalMs: 100 })
-    expect(value.showWorkspacePath.get()).toBe(false)
+    const value = resolve({ showWorkspacePath: true, ticks: 2, tickIntervalMs: 100 })
+    expect(value.showWorkspacePath.get()).toBe(true)
     expect(value.ticks.get()).toBe(2)
     expect(value.tickIntervalMs.get()).toBe(100)
   })

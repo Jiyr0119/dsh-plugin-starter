@@ -58,14 +58,23 @@ export class StarterService extends TypertRemoteService {
   }
 
   /**
+   * Whether diagnostics may carry Host filesystem paths. `showWorkspacePath` is off by
+   * default, so a reply only contains the working directory, the profile `node_modules`
+   * root or the inspected package root after the user explicitly opts in.
+   * @returns true only when the live setting is exactly `true`.
+   */
+  private showPaths(): boolean {
+    return readField(this.config.showWorkspacePath, false) === true
+  }
+
+  /**
    * Read one snapshot of the Host process.
    * @param signal - cancellation channel owned by the gateway.
-   * @returns the snapshot; `workspace` is null when Config hides it.
+   * @returns the snapshot; `workspace` is null unless `showWorkspacePath` is enabled.
    */
   @Remote
   async describe(signal: AbortSignal): Promise<Diagnostics> {
     signal.throwIfAborted()
-    const hideWorkspace = readField(this.config.showWorkspacePath, true) === false
     return {
       node: process.versions.node,
       platform: process.platform,
@@ -73,7 +82,7 @@ export class StarterService extends TypertRemoteService {
       pid: process.pid,
       uptimeSeconds: Math.floor(process.uptime()),
       startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
-      workspace: hideWorkspace ? null : process.cwd(),
+      workspace: this.showPaths() ? process.cwd() : null,
       at: new Date().toISOString(),
     }
   }
@@ -92,7 +101,9 @@ export class StarterService extends TypertRemoteService {
     const root = findPackageRoot(dirname(fileURLToPath(import.meta.url)))
     const modules = root === null ? null : findModulesRoot(root)
     const canScaffold = root !== null && existsSync(join(root, 'scripts', 'scaffold.mjs'))
-    return modules === null ? { root: '', plugins: [], canScaffold } : { ...scanInstalled(modules), canScaffold }
+    if (modules === null) return { root: '', plugins: [], canScaffold }
+    const list = scanInstalled(modules)
+    return { ...list, root: this.showPaths() ? list.root : '', canScaffold }
   }
 
   @Remote
@@ -109,7 +120,10 @@ export class StarterService extends TypertRemoteService {
       }
       return { checkedAt: new Date().toISOString(), package: '', root: '', findings: [orphan] }
     }
-    return inspectInstalled(root, target)
+    const report = inspectInstalled(root, target)
+    // The report is copied into issues; its absolute root is a Host path like the
+    // workspace, so it travels only when the user enabled `showWorkspacePath`.
+    return this.showPaths() ? report : { ...report, root: '' }
   }
 
   /**

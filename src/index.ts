@@ -19,7 +19,12 @@ import type { ConfigField } from './host/config'
 
 /** Resolved shape of the plugin settings (volatile fields arrive as live getters). */
 export interface StarterConfig {
-  /** Whether the diagnostics snapshot carries the Host working directory. */
+  /**
+   * Whether diagnostics replies carry Host filesystem paths: the working directory in
+   * `describe`, the profile `node_modules` root in `listInstalled` and the inspected
+   * package root in `inspect`. Off by default; enable it in the plugin settings when
+   * you need those paths, since they are specific to the machine running the Host.
+   */
   readonly showWorkspacePath?: ConfigField<boolean>
   /** How many ticks `watch` emits when the request omits a count. */
   readonly ticks?: ConfigField<number>
@@ -29,7 +34,7 @@ export interface StarterConfig {
 
 /** Persisted settings. Order here is the order in the settings form. */
 export const Config = z.object({
-  showWorkspacePath: z.boolean().default(true).volatile(),
+  showWorkspacePath: z.boolean().default(false).volatile(),
   ticks: z.number().default(DEFAULT_TICKS).min(TICKS_MIN).max(TICKS_MAX).step(1).volatile(),
   tickIntervalMs: z.number().default(DEFAULT_INTERVAL_MS).min(0).max(5000).step(50).volatile(),
 })

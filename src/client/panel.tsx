@@ -24,6 +24,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type J
 import styles from './panel.module.css'
 import type { ContractOutcome, DescribeOutcome, ScaffoldOutcome } from './remote'
 import type { ContractFinding, ContractReport, Diagnostics, InstalledList, InstalledPlugin, ScaffoldRequest, WatchRequest, WatchTick } from '../shared'
+import { TITLE_MAX, titleHasControl } from '../shared'
 
 /** Resolve a CSS-module class name, falling back to the literal key. */
 const C = (key: string): string => styles[key] ?? key
@@ -55,6 +56,7 @@ const FAILURE_KEYS: Record<string, string> = {
 const SCAFFOLD_ERROR_KEYS: Record<string, string> = {
   'name-invalid': 'panel.scaffold.error.name-invalid',
   'directory-not-allowed': 'panel.scaffold.error.directory-not-allowed',
+  'title-invalid': 'panel.scaffold.error.title-invalid',
 }
 
 /** Where the probe currently stands. */
@@ -148,6 +150,7 @@ export function Panel({
   const scaffoldHostOnlyId = useId()
   const scaffoldNameErrorId = useId()
   const scaffoldDirectoryErrorId = useId()
+  const scaffoldTitleErrorId = useId()
 
   const [snapshot, setSnapshot] = useState<DescribeOutcome | null>(null)
   const [loading, setLoading] = useState(false)
@@ -168,7 +171,7 @@ export function Panel({
   const [scaffoldHostOnly, setScaffoldHostOnly] = useState(false)
   const [scaffolding, setScaffolding] = useState(false)
   const [scaffoldOutcome, setScaffoldOutcome] = useState<ScaffoldOutcome | null>(null)
-  const [fieldErrors, setFieldErrors] = useState({ name: false, directory: false })
+  const [fieldErrors, setFieldErrors] = useState({ name: false, directory: false, title: false })
   const stream = useRef<AbortController | null>(null)
   const mounted = useRef(true)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -300,9 +303,13 @@ export function Panel({
     // rendered in the panel, in the reader's language, and associated with the field.
     const missingName = scaffoldName.trim().length === 0
     const missingDirectory = scaffoldDirectory.trim().length === 0
-    setFieldErrors({ name: missingName, directory: missingDirectory })
-    if (missingName || missingDirectory) return
     const title = scaffoldPluginTitle.trim()
+    // The title is display text: refuse overlong values and control characters here so
+    // the reader gets a localized field error, and again on the Host for direct calls.
+    const titleInvalid = title.length > 0
+      && (title.length > TITLE_MAX || titleHasControl(title) || titleHasControl(scaffoldPluginTitle))
+    setFieldErrors({ name: missingName, directory: missingDirectory, title: titleInvalid })
+    if (missingName || missingDirectory || titleInvalid) return
     const request: ScaffoldRequest = {
       name: scaffoldName.trim(),
       directory: scaffoldDirectory.trim(),
@@ -659,9 +666,18 @@ export function Panel({
               type="text"
               value={scaffoldPluginTitle}
               placeholder="Todo Panel"
+              maxLength={TITLE_MAX}
+              aria-invalid={fieldErrors.title || undefined}
+              aria-describedby={fieldErrors.title ? scaffoldTitleErrorId : undefined}
               autoComplete="off"
-              onChange={(event) => { setScaffoldPluginTitle(event.currentTarget.value) }}
+              onChange={(event) => {
+                setScaffoldPluginTitle(event.currentTarget.value)
+                setFieldErrors((current) => (current.title ? { ...current, title: false } : current))
+              }}
             />
+            {fieldErrors.title
+              ? <p id={scaffoldTitleErrorId} className={C('fieldError')} role="alert">{t('panel.scaffold.error.title-invalid')}</p>
+              : null}
           </div>
           <div className={C('checkRow')}>
             <input
@@ -784,7 +800,10 @@ function count(findings: readonly ContractFinding[], level: ContractFinding['lev
  */
 function reportText(t: (key: string) => string, report: ContractReport): string {
   const lines = report.findings.map((item) => `${item.level}\t${item.id}\t${item.detail}`)
-  return [`checked ${report.checkedAt}`, `root ${report.root}`, ...lines].join('\n')
+  // The root is omitted when `showWorkspacePath` is off, so the copied report does not
+  // carry a Host path the user did not opt into.
+  const header = [`checked ${report.checkedAt}`, ...(report.root === '' ? [] : [`root ${report.root}`])]
+  return [...header, ...lines].join('\n')
 }
 
 /**

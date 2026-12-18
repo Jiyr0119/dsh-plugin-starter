@@ -44,10 +44,29 @@ describe('StarterService', () => {
       const report = await mount().inspect({}, live())
       // The test runs from the package root, so the report describes this package —
       // whatever it was named: a generated plugin's directory is not the starter's.
-      expect(report.root).toBe(process.cwd())
+      // The absolute root is a Host path, so it stays hidden unless explicitly enabled.
+      expect(report.root).toBe('')
+      expect(report.package).toBe('@jiyr0119/dsh-plugin-starter')
       expect(report.findings.length).toBeGreaterThanOrEqual(8)
       expect(report.findings.every((item) => item.id.length > 0)).toBe(true)
       expect(Number.isNaN(Date.parse(report.checkedAt))).toBe(false)
+    })
+
+    it('returns the inspected root only when showWorkspacePath is enabled', async () => {
+      const shown = await mount({ showWorkspacePath: true }).inspect({}, live())
+      const hidden = await mount({ showWorkspacePath: false }).inspect({}, live())
+
+      expect(shown.root).toBe(process.cwd())
+      expect(hidden.root).toBe('')
+      // Findings are identical; only the Host path is withheld.
+      expect(hidden.findings).toEqual(shown.findings)
+      expect(hidden.package).toBe(shown.package)
+    })
+
+    it('does not list the profile node_modules path unless enabled', async () => {
+      const list = await mount().listInstalled(live())
+      expect(list.root).toBe('')
+      expect(Array.isArray(list.plugins)).toBe(true)
     })
 
     it('honours the cancellation channel like every other method', async () => {
@@ -66,15 +85,21 @@ describe('StarterService', () => {
       expect(diagnostics.pid).toBe(process.pid)
       expect(Number.isNaN(Date.parse(diagnostics.at))).toBe(false)
       expect(Number.isNaN(Date.parse(diagnostics.startedAt))).toBe(false)
-      expect(diagnostics.workspace).toBe(process.cwd())
+      // Host paths are opt-in: the default snapshot carries no working directory.
+      expect(diagnostics.workspace).toBeNull()
     })
 
-    it('reads the volatile workspace switch at call time', async () => {
-      const showWorkspacePath = field(true)
+    it('shows the workspace path only when the live switch is on', async () => {
+      const showWorkspacePath = field(false)
       const service = mount({ showWorkspacePath })
+      expect((await service.describe(live())).workspace).toBeNull()
+      showWorkspacePath.set(true)
       expect((await service.describe(live())).workspace).toBe(process.cwd())
       showWorkspacePath.set(false)
       expect((await service.describe(live())).workspace).toBeNull()
+      // A plain config value (tests/older schemastery) follows the same rule.
+      expect((await mount({ showWorkspacePath: true }).describe(live())).workspace).toBe(process.cwd())
+      expect((await mount({ showWorkspacePath: false }).describe(live())).workspace).toBeNull()
     })
 
     it('honours cancellation before doing any work', async () => {

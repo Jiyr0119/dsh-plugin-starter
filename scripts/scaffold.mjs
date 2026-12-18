@@ -195,6 +195,21 @@ function assertValidName(name) {
   }
 }
 
+/** Longest display title the generator accepts; mirrors TITLE_MAX in src/shared.ts. */
+const TITLE_MAX = 120
+
+/** Line breaks (including U+2028/U+2029) and other control characters a title must not contain. */
+const TITLE_CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u
+
+/**
+ * Refuse a title that would corrupt JSON metadata, a locale label or a README line.
+ * The Host bridge validates first; this is the same rule for direct CLI use.
+ */
+function assertValidTitle(title) {
+  if (TITLE_CONTROL.test(title)) throw new Error('display title must not contain line breaks or control characters')
+  if (title.length > TITLE_MAX) throw new Error(`display title is too long (${title.length} > ${TITLE_MAX} characters)`)
+}
+
 /** Bare package name without the scope; also the locale namespace and tab kind. */
 function bareName(name) {
   return name.split('/').pop()
@@ -826,6 +841,13 @@ async function main() {
 
   const out = resolve(options.out)
   assertValidName(options.name)
+  const rawTitle = options.title ?? bareName(options.name)
+  // Check control characters before trimming: a trailing newline must not be silently
+  // accepted just because `trim()` would remove it.
+  if (TITLE_CONTROL.test(rawTitle)) throw new Error('display title must not contain line breaks or control characters')
+  const title = rawTitle.trim()
+  if (title.length === 0) throw new Error('display title must not be empty')
+  assertValidTitle(title)
 
   const current = JSON.parse(await readFile(resolve(ROOT, 'package.json'), 'utf8')).name
   if (current === options.name) throw new Error('the new name equals the source package name')
@@ -834,7 +856,6 @@ async function main() {
     if (entries.length > 0) throw new Error(`${out} is not empty`)
   }
 
-  const title = options.title ?? bareName(options.name)
   await mkdir(out, { recursive: true })
   await cp(ROOT, out, {
     recursive: true,

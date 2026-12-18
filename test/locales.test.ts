@@ -49,6 +49,7 @@ describe('locale dictionaries', () => {
       'panel.scaffold.output', 'panel.scaffold.failed',
       'panel.scaffold.error.name', 'panel.scaffold.error.directory',
       'panel.scaffold.error.name-invalid', 'panel.scaffold.error.directory-not-allowed',
+      'panel.scaffold.error.title-invalid',
       'panel.meta.runtime', 'panel.meta.uptime', 'panel.meta.workspace',
       'panel.atLabel', 'panel.refresh', 'panel.loading',
       'panel.endpoint.host', 'panel.endpoint.client',

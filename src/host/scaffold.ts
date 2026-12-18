@@ -23,6 +23,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { ScaffoldRequest, ScaffoldResult } from '../shared'
+import { TITLE_MAX, titleHasControl, validTitle } from '../shared'
 
 /** The generator copies a whole repository; a slow disk is not a hang. */
 const TIMEOUT_MS = 120_000
@@ -41,6 +42,9 @@ const NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u
 
 /** Why a target directory was refused, as a stable code the panel localizes. */
 const DIRECTORY_REFUSED = 'directory-not-allowed'
+
+/** Why an explicit display title was refused, as a stable code the panel localizes. */
+const TITLE_REFUSED = 'title-invalid'
 
 /**
  * Expand the one path form the panel offers, then make it absolute.
@@ -208,9 +212,30 @@ export async function runScaffold(packageRoot: string, request: ScaffoldRequest)
     }
   }
 
+  // The title lands in JSON metadata, all eight locale labels and the README: it is a
+  // display string, not free text. Refuse overlong values (a multi-megabyte title used
+  // to be written into every generated file) and line breaks/control characters that
+  // would corrupt a single-line field or smuggle terminal control sequences.
+  const rawTitle = request?.title
+  let title: string | undefined
+  if (rawTitle !== undefined) {
+    if (typeof rawTitle !== 'string') {
+      return { ok: false, code: TITLE_REFUSED, directory, output: 'title must be a string' }
+    }
+    if (titleHasControl(rawTitle)) {
+      return { ok: false, code: TITLE_REFUSED, directory, output: 'title must not contain line breaks or control characters' }
+    }
+    const trimmed = rawTitle.trim()
+    if (trimmed.length > 0) {
+      if (!validTitle(trimmed)) {
+        return { ok: false, code: TITLE_REFUSED, directory, output: `title is too long (${trimmed.length} > ${TITLE_MAX} characters)` }
+      }
+      title = trimmed
+    }
+  }
+
   const script = resolve(packageRoot, 'scripts', 'scaffold.mjs')
   const args = [script, directory, '--name', name]
-  const title = typeof request?.title === 'string' && request.title.length > 0 ? request.title : undefined
   if (title !== undefined) args.push('--title', title)
   if (request?.hostOnly === true) args.push('--host-only')
 

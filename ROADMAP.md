@@ -1,6 +1,6 @@
 # Roadmap
 
-> 基线:**v0.8.0(npm `latest`)** · 目标平台:**DSH 0.3.0-rc.3**
+> 基线:**v0.8.2(待发布;npm `latest` 为 v0.8.1)** · 目标平台:**DSH 0.3.0-rc.3**
 
 本文件只写**已经核对过平台能力**的条目:每条都注明依据与验收条件,不为了加功能而加功能。
 This roadmap lists work grounded in verified platform capabilities, with an acceptance check per item.
@@ -26,6 +26,8 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 | 0.6.0 | 教得对:面板状态机(首开退避重试、phase 进 live region、失败只报一次且贴着失败卡、卡片内加载态)、生成物自洽(去掉 `'Starter'` 字面量、命令描述不再嵌标题、命名空间/命令按 scope 派生、文档无悬空引用)、质量网(正常形态 Host 产物冒烟、`check:build`、#12/#22/#24/#10 守卫、CHANGELOG 与版本一致性断言);测试 55→72 |
 | 0.7.0 | 契约自检(读 profile 装的那一份,逐项报告静默失败)、五步面板重做、应用内生成向导、`listInstalled`/`inspect`/`scaffold` 三个 Remote 方法;**未单独发布**,内容随 0.8.0 上线 |
 | 0.8.0 | 展示元数据统一:家族图标、`meta.detail` 与详情文档/预览图;契约检查新增 `display.icon`/`display.detail` 并改为结构化解码(SVG 良构、PNG CRC、JPEG/WebP 完整性、realpath 路径边界);生成包文案按形态改写;`canScaffold` 首开竞态修复;发布前收口生成/检查目录边界(拒绝 `~/.dsh`、profile、模板内部与非空目录)、复制/表单/旧报告无障碍;面板体验打磨(修法可见、生成表单必填与播报、契约检查退避、390px 换行、焦点环);测试 72→167 |
+| 0.8.1 | 槽位注册崩溃安全:显式 `priority`、`entries()` 预检、逐点 catch、控制器交给 `ctx.effect`;新增 `src/client/register-slot.ts` 与 `test/client-slots.test.ts`;测试 167→177 |
+| 0.8.2 | 收尾加固:`scaffold` 标题限长(≤120)并拒换行/控制字符、目录 realpath 边界补测;`showWorkspacePath` 默认 `false`,工作目录与诊断根路径仅在显式开启后回传;兼容矩阵 `next`/`alpha` 先 probe,上游未发布则带原因跳过、`pinned` 始终真跑且真红;占位文字对比度升到 `label-secondary`;截图说明如实标注未重拍;测试 177→197 |
 
 ## 2. 下一步 / Next
 

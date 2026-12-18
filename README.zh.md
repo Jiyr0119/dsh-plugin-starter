@@ -19,7 +19,7 @@
 | 源码 | 手写 JS + `client.js` | TSX 编译成 loader bundle + 纯 Node ESM |
 | 改名 | 手改约 10 处 | 一条命令重写身份、八种语言与 README |
 | 构建 | 「用部署方的工具链」 | tsdown + lightningcss、`check:build`、`exports` 真能解析 |
-| 测试 | 无 | 167 个用例:身份一致、语言对齐、请求校验、平台契约、展示元数据、DOM、契约检查 |
+| 测试 | 无 | 197 个用例:身份一致、语言对齐、请求校验、平台契约、展示元数据、DOM、契约检查、兼容探测 |
 | 升级 | 等用户报错 | 每天三腿矩阵(pinned / next / alpha),cordis 从平台自己的 peer 读 |
 | 详情页 | 回退到 README | 一行配图的详情文档(`meta.detail`)+ 家族图标,两者都由契约检查守住 |
 | 装完之后 | — | 契约检查读 profile 里真正挂载的那一份,报出那些不吭声的失败 |
@@ -28,7 +28,23 @@
 
 ## 截图
 
-装进 profile 之后,插件会在右侧栏的引导页里多出一个星标条目,和平台自带工具排在一起:
+面板截图：先是当前版本的真实运行实拍，下面是保留作版式参考的历史截图（0.7/旧版）。
+
+## 真实运行面板
+
+![DSH 0.3.0-rc.3 中运行的「插件起步模板」v0.8.2 真实面板（中文界面）](docs/images/panel-v0.8.2.png)
+
+当前构建的实拍：**DSH 0.3.0-rc.3** web、隔离 profile、`@jiyr0119/dsh-plugin-starter` **v0.8.2**
+（0.x.2 构建）、**中文界面**。1280×800 深色主题整页截图，展示发布形态的面板：第 01 步的「工作区」
+显示 `—`（从 0.8.2 起 `showWorkspacePath` 默认关闭），第 03 步按契约规则检查装进 profile 的这一份；
+左下角的标注写着插件名与版本。面板随 DSH 的界面语言切换，英文界面使用同一组步骤与
+`locale/en.json` / `src/client/locales.ts` 的文案。
+
+## 历史截图（0.7/旧版）
+
+下面六张图是 0.7 及更早构建的实拍与渲染，只作版式参考——**没有一张是上方当前 0.8.2 构建的实拍**。
+
+装进 profile 之后,插件会在右侧栏的引导页里多出一个星标条目,和平台自带工具排在一起（图为 DSH `0.2.2-rc.5` 上的旧版）:
 
 ![右侧栏引导页里的「插件起步模板」条目](docs/images/guide-zh.webp)
 
@@ -45,9 +61,15 @@
 ![取消流之后的同一个面板](docs/images/cancel-zh.webp)
 
 面板随 DSH 的界面语言切换，八种语言齐全；英文界面下的同一组截图见
-[README.md](README.md)。引导页两张是在 DSH `0.2.2-rc.5` 上的实拍；面板与取消四张是 0.8 开发期用平台令牌
-在 380px 下对 0.7 面板做的确定性渲染，契约报告只有六项，而当前构建报八项（展示资源两项是之后加的）。
-它们只作版式示意，不是当前构建的实拍。
+[README.md](README.md)。由于是历史截图，与当前构建的差异如下：
+
+- 引导页两张是在 DSH `0.2.2-rc.5` 上的实拍。英文卡片仍是旧标题 `Plugin Starter`，两张卡片都还是旧
+  描述；当前元数据标题是 `Plugin starter` / `插件起步模板`，描述见 `locale/*.json`。
+- 面板与取消四张是 0.8 开发期用平台令牌在 380px（2x 下 760px）对 0.7 面板做的确定性渲染。契约报告只有
+  六项，而当前构建报八项（图标与详情两项是之后加的）；第 01 步还显示着真实的宿主工作目录路径
+  （`/Users/...`）。从 0.8.2 起该路径默认隐藏，要在设置里打开 `showWorkspacePath` 才会显示。
+
+它们只作版式示意，本轮没有重拍；当前面板见[真实运行面板](#真实运行面板)。
 
 **你能拿到什么**
 
@@ -84,13 +106,13 @@ src/
   client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 177 个单元 + DOM + 契约用例
+test/                 197 个单元 + DOM + 契约用例
 locale/{en,zh}.json   插件管理的标题/描述/详情文档
 icon.svg              36×36 家族图标,以 ./icon 导出
 docs/DETAIL.md        `meta.detail` 指向的详情文档
 docs/DETAIL.zh.md     它的中文版
 docs/preview.svg      两份文档共用的那张配图
-docs/images/          README 截图(en + zh)
+docs/images/          README 截图（0.8.2 实拍 + 历史 en/zh 图）
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  用本模板生成新插件(全量或 host-only)
 scripts/compat.mjs    把平台依赖切到某条 DSH 版本线
@@ -119,11 +141,15 @@ CI 用的是 Node 24,也就是本模板验证过的那套组合。
 
 ```bash
 pnpm install
-pnpm test        # 167 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、展示元数据、DOM
+pnpm test        # 197 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、展示元数据、DOM、兼容探测
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
 ```
+
+`showWorkspacePath` 默认关闭。需要第 01 步显示 Host 工作目录、`listInstalled` 返回 profile 的
+`node_modules` 路径、契约报告带上被检查包的根目录时，在插件设置里打开这个可热改的 `Config` 字段。
+默认关闭时这些字段为 `null` / 空，复制出的报告也会省略 `root` 行。
 
 ### 在 DSH 里试用这个脚手架
 
@@ -141,7 +167,7 @@ rm -rf "$DSH_HOME"
 dsh plugin --profile web add -w "file:$PWD"
 ```
 
-然后打开右侧栏 → 引导页 → **Plugin Starter**,或者输入 `/starter`([截图](#截图))。
+然后打开右侧栏 → 引导页 → **插件起步模板**,或者输入 `/starter`([截图](#截图))。
 
 发布之后,同一个插件也能从注册表安装:
 
@@ -166,7 +192,9 @@ node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
 ```
 
 同样的生成也可以从面板发起:右侧栏标签页的第 05 步填包名、目标目录、可选标题和是否 host-only,不用离开
-DSH 就能把新插件生成出来。目标目录和上面的命令一样 —— 必须是空目录,或者还不存在。
+DSH 就能把新插件生成出来。目标目录和上面的命令一样 —— 必须是空目录,或者还不存在 —— 且不能落在本包、
+`~/.dsh` 或当前 profile(`DSH_HOME`)内部。可选的显示标题(`--title` 或面板里的「显示标题」)最多 120 个
+字符,不能含换行或控制字符。
 
 生成器会改写所有必须一致的标识字符串 —— npm 名、client bundle id、`PACKAGE_NAME`、组合行、语言命名空间、
 标签页 kind,以及**展示身份**:插件管理标题(`--title`,缺省为裸包名)、八种语言里的标签页/引导页/命令文案、
@@ -224,6 +252,7 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 | `test/platform-contract.test.ts` | 护栏 | 保留 —— 用已发布的平台类型编译贡献形状 |
 | `test/config.test.ts` | 护栏 | 除非改 `Config`,否则保留 |
 | `test/config-read.test.ts` | 护栏 | 保留 —— `.volatile()` 字段必须调用时读取 |
+| `test/compat.test.ts` | 护栏 | 保留 —— 不可用的 `next`/`alpha` 腿带原因跳过；`pinned` 仍真跑且会红 |
 | `test/request.test.ts` | 示例 | 按你自己的入参校验重写 |
 | `test/host-service.test.ts` | 示例 | 重写 —— 断言的是 `describe`/`watch` 的返回 |
 | `test/dom/panel.test.tsx` | 示例 | 重写 —— 渲染的是示例面板 |
@@ -239,7 +268,7 @@ README 里的入口名。它会丢掉模板自己的 ROADMAP/CHANGELOG 与来源
 ## 兼容矩阵
 
 平台包锁定在模板编写时的那条线(`0.3.0-rc.2`)——这带来可复现的构建,也带来盲区。
-`.github/workflows/compat.yml` 每天对三条腿(`pinned` / `next` / `alpha`)各跑一次
+`.github/workflows/compat.yml` 每天检查三条腿(`pinned` / `next` / `alpha`);能解析的腿会真跑
 `typecheck + build + test + smoke`,平台破坏性变更会变成一条红色任务,而不是一条用户反馈。
 
 ```bash
@@ -250,6 +279,12 @@ pnpm compat --reset                # 还原
 
 cordis 版本**从 DSH 包自身的 peer 依赖读取**,不靠猜:`0.3.0-rc.2` 声明的是 `@deepseek-ai/cordis ~4.2.0`,
 把上一条线的 `cordis 4.1.0` 混进来,Remote 服务在构造时就会直接失败——这正是矩阵要暴露的那类问题。
+
+`pinned`（`0.3.0-rc.2`）是精确版本，每次都会真跑。`next` 与 `alpha` 是移动的 dist-tag，所以先用一个
+`probe` 任务问注册表：标签不存在、三个平台包对标签指向的版本不一致，或该版本还没发布时，这一腿会被跳过
+（显示为 skipped/neutral），原因以 notice 写进 probe 日志 —— 上游尚未发布不算兼容性失败。能解析的腿会
+真跑 `typecheck + build + test + smoke`，那里失败仍然是红的：矩阵没有用 `continue-on-error`。
+`pnpm compat --probe next alpha` 可在本地问同样的问题，不改 `package.json`。
 
 ## 脚手架已经遵守的规则
 

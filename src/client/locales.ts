@@ -91,6 +91,7 @@ const zh: Dict = {
   'panel.scaffold.error.directory': '请填写目标目录。',
   'panel.scaffold.error.name-invalid': '包名不合法：用小写字母、可带 @scope/，不能有空格。',
   'panel.scaffold.error.directory-not-allowed': '目标目录不可写入：需要是空目录或尚不存在，且不能放在 ~/.dsh、profile 或本模板内部。',
+  'panel.scaffold.error.title-invalid': '显示标题不合法：最多 120 个字符，不能含换行或控制字符。',
   'command.label': '打开起步模板',
   'command.description': '在右侧栏打开起步模板面板。',
 }
@@ -170,6 +171,7 @@ const en: Dict = {
   'panel.scaffold.error.directory': 'Enter a target directory.',
   'panel.scaffold.error.name-invalid': 'That package name is not valid: lowercase letters, optional @scope/, no spaces.',
   'panel.scaffold.error.directory-not-allowed': 'That target directory is not allowed: use an empty or new directory outside ~/.dsh, a profile and this template.',
+  'panel.scaffold.error.title-invalid': 'That display title is not valid: at most 120 characters, with no line breaks or control characters.',
   'command.label': 'Open plugin starter',
   'command.description': 'Open the starter panel in the right sidebar.',
 }
@@ -249,6 +251,7 @@ const ja: Dict = {
   'panel.scaffold.error.directory': '出力先ディレクトリを入力してください。',
   'panel.scaffold.error.name-invalid': 'パッケージ名が不正です。小文字・任意の @scope/・空白なしで入力してください。',
   'panel.scaffold.error.directory-not-allowed': 'この出力先は使えません。空か存在しないディレクトリを、~/.dsh・profile・このテンプレートの外に指定してください。',
+  'panel.scaffold.error.title-invalid': '表示タイトルが不正です。120 文字以内で、改行や制御文字を含めないでください。',
   'command.label': 'プラグインスターターを開く',
   'command.description': '右サイドバーでスターターパネルを開きます。',
 }
@@ -328,6 +331,7 @@ const es: Dict = {
   'panel.scaffold.error.directory': 'Escribe un directorio de destino.',
   'panel.scaffold.error.name-invalid': 'El nombre del paquete no es válido: minúsculas, @scope/ opcional, sin espacios.',
   'panel.scaffold.error.directory-not-allowed': 'Ese directorio no está permitido: usa uno vacío o nuevo fuera de ~/.dsh, de un perfil y de esta plantilla.',
+  'panel.scaffold.error.title-invalid': 'Ese título visible no es válido: como máximo 120 caracteres, sin saltos de línea ni caracteres de control.',
   'command.label': 'Abrir la plantilla',
   'command.description': 'Abre el panel de la plantilla en la barra lateral derecha.',
 }
@@ -407,6 +411,7 @@ const fr: Dict = {
   'panel.scaffold.error.directory': 'Indiquez un répertoire cible.',
   'panel.scaffold.error.name-invalid': 'Ce nom de paquet est invalide : minuscules, @scope/ facultatif, sans espaces.',
   'panel.scaffold.error.directory-not-allowed': 'Ce répertoire cible est refusé : utilisez un répertoire vide ou nouveau, hors de ~/.dsh, d’un profil et de ce modèle.',
+  'panel.scaffold.error.title-invalid': 'Ce titre affiché est refusé : 120 caractères au maximum, sans saut de ligne ni caractère de contrôle.',
   'command.label': 'Ouvrir le modèle',
   'command.description': 'Ouvre le panneau du modèle dans la barre latérale droite.',
 }
@@ -486,6 +491,7 @@ const de: Dict = {
   'panel.scaffold.error.directory': 'Bitte ein Zielverzeichnis angeben.',
   'panel.scaffold.error.name-invalid': 'Der Paketname ist ungültig: Kleinbuchstaben, optional @scope/, keine Leerzeichen.',
   'panel.scaffold.error.directory-not-allowed': 'Dieses Zielverzeichnis ist nicht erlaubt: nimm ein leeres oder neues Verzeichnis außerhalb von ~/.dsh, eines Profils und dieser Vorlage.',
+  'panel.scaffold.error.title-invalid': 'Dieser Anzeigetitel ist ungültig: höchstens 120 Zeichen, ohne Zeilenumbrüche oder Steuerzeichen.',
   'command.label': 'Plugin-Vorlage öffnen',
   'command.description': 'Öffnet das Vorlagen-Panel in der rechten Seitenleiste.',
 }
@@ -565,6 +571,7 @@ const ru: Dict = {
   'panel.scaffold.error.directory': 'Укажите целевой каталог.',
   'panel.scaffold.error.name-invalid': 'Недопустимое имя пакета: строчные буквы, необязательный @scope/, без пробелов.',
   'panel.scaffold.error.directory-not-allowed': 'Этот каталог недоступен: нужен пустой или новый каталог вне ~/.dsh, профиля и этого шаблона.',
+  'panel.scaffold.error.title-invalid': 'Недопустимый отображаемый заголовок: не более 120 символов, без переводов строк и управляющих символов.',
   'command.label': 'Открыть шаблон',
   'command.description': 'Открывает панель шаблона в правой боковой панели.',
 }
@@ -644,6 +651,7 @@ const pt: Dict = {
   'panel.scaffold.error.directory': 'Informe um diretório de destino.',
   'panel.scaffold.error.name-invalid': 'O nome do pacote não é válido: minúsculas, @scope/ opcional, sem espaços.',
   'panel.scaffold.error.directory-not-allowed': 'Esse diretório não é permitido: use um diretório vazio ou novo fora de ~/.dsh, de um perfil e deste modelo.',
+  'panel.scaffold.error.title-invalid': 'Esse título de exibição não é válido: no máximo 120 caracteres, sem quebras de linha ou caracteres de controle.',
   'command.label': 'Abrir o modelo',
   'command.description': 'Abre o painel do modelo na barra lateral direita.',
 }

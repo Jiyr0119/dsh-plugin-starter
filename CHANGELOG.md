@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.8.2] - 2026-12-18
+
+> 收尾加固。补齐生成器/契约检查的边界与标题校验，默认不再回传宿主路径；兼容矩阵把「上游版本尚未发布」
+> 判为可解释的跳过而不是红色失败；对比度与截图/文档口径收口。
+
+### 修复 Fixed
+
+- **`scaffold` 显示标题限长并拒绝控制字符（M9 残余）** — 标题会写进 `package.json`、`locale/*.json`、
+  八语言词典与 README，之前无长度上限。Host 桥（`src/host/scaffold.ts`）、生成器 CLI
+  （`scripts/scaffold.mjs`）与面板表单三处统一为：去首尾空白后最多 120 字符；出现换行、Tab 或其它
+  控制字符（`U+0000–U+001F`、`U+007F–U+009F`）直接拒绝，稳定错误码 `title-invalid`；面板在字段旁
+  渲染本地化错误并挂 `aria-invalid`/`aria-describedby`，八语言词条同步。被拒绝的请求不会创建目标目录。
+- **目录 realpath 边界复核并补测** — 生成器原有白名单（拒绝模板包内部、`~/.dsh`、默认与活动
+  `DSH_HOME` 的 profile、已存在非空目录/普通文件，符号链接按真实路径判定）再次以测试钉住：新增
+  「`~/.dsh` 与活动 `DSH_HOME` 根自身」「目标是普通文件」「符号链接指向活动 `DSH_HOME`」三类用例。
+- **诊断路径默认隐藏（L6）** — `showWorkspacePath` 默认由 `true` 改为 `false`：`describe` 的
+  `workspace` 默认 `null`，`listInstalled.root` 与 `inspect` 报告 `root` 默认空串，复制出的报告省略
+  `root` 行；只有用户在插件设置里显式打开该可热改 `Config` 字段才回传这些宿主绝对路径。字段说明、
+  接口注释、README/README.zh 同步说明开启方式。
+- **兼容矩阵：上游版本不可用不再判红** — 新增 `scripts/compat.mjs --probe <leg>...` 与
+  `.github/workflows/compat.yml` 的 `probe` 任务。`next`/`alpha` 腿在启动前先问注册表：dist-tag 缺失、
+  三个平台包指向不同版本、标签指向的版本尚未发布（或注册表不可达）时，该腿输出 `false`、任务被跳过
+  （skipped/neutral），原因以 `::notice` 打印在 probe 日志里；`pinned`（`0.3.0-rc.2`）不依赖 probe，
+  始终真跑。能解析的腿仍真跑 `typecheck + build + test + smoke`，失败仍是红色；没有使用
+  `continue-on-error`。版本存在但 cordis peer 契约坏掉仍按真实失败判红（不会被当成「不可用」吞掉）。
+  新增 `test/compat.test.ts`：用 PATH 上的假 `npm` 覆盖缺失 tag、未发布版本、tag 分叉、注册表不可达、
+  peer 契约破坏、pinned 真跑/真红、解析后重写清单与不可用时不改写清单（10 例，不触网、不写仓库清单）。
+- **AA 对比度：表单占位文字** — `.input::placeholder` 原先用 `--dsw-alias-label-dimmed`（浅色
+  `#e1e5ee`，白底约 1.3:1，不达 4.5:1），改为 `--dsw-alias-label-secondary`（浅色 `#61666b`，约
+  5.8:1）并加 `opacity: 1`；`label-dimmed` 从此只用于 `:disabled`（对比豁免）。复核其余信息性小字
+  （步骤号、状态、时间戳、层级标签、字段标签、finding 详情/修法）均为 `label-secondary`/`label-primary`。
+
+### 测试 Tests
+
+- **177 → 197**：`test/compat.test.ts` +10、`test/host-scaffold.test.ts` +5（标题 3、目录边界 2）、
+  `test/host-service.test.ts` +2（路径默认隐藏/显式开启）、`test/dom/panel.test.tsx` +2（标题字段错误、
+  隐藏路径时报告省略 root）、`test/scaffold.test.ts` +1（CLI 标题 121 字符/换行拒绝、120 接受）。
+  `test/config.test.ts`、`test/locales.test.ts` 随默认值与新词条更新。
+
+### 文档 Docs
+
+- **README：加入真实运行面板截图** — README/README.zh 新增「真实运行面板 / Live panel」一节，引用 DSH
+  `0.3.0-rc.3` 隔离 profile 的 0.8.2 中文界面实拍（`docs/images/panel-v0.8.2.png`，1280×800 深色整页，
+  左下角标注插件名/版本）；`screenshots.json` 同步登记该图。旧六张图保留但改标为「历史截图（0.7/旧版）」：
+  引导页两张是 DSH `0.2.2-rc.5` 实拍（旧标题 `Plugin Starter` 与旧描述），面板/取消四张是 0.8 开发期
+  对 0.7 面板的确定性渲染（契约六项、显示宿主路径），不再说成当前构建的实拍。
+- **README/README.zh** 补 `showWorkspacePath` 显式开启方式、目标目录/标题约束、`pinned` 与
+  `next`/`alpha` 的跳过语义、`test/compat.test.ts` 表项；快速开始的入口名改为 `Plugin starter` /
+  「插件起步模板」；测试计数 167/177 → 197。ROADMAP 基线补 0.8.1、0.8.2 两行。
+
 ## [0.8.1] - 2026-12-17
 
 > 崩溃安全修复。平台 slot 账本「同一 cell + 同一 priority 必 throw」,槽未声明时

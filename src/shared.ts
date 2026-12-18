@@ -29,6 +29,32 @@ export const TICKS_MAX = 20
 export const DEFAULT_TICKS = 5
 export const DEFAULT_INTERVAL_MS = 400
 
+/** Longest display title the generator accepts, in UTF-16 code units. */
+export const TITLE_MAX = 120
+
+/** Line breaks (including U+2028/U+2029) and other control characters a title must not contain. */
+const TITLE_CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u
+
+/**
+ * True when a value contains a line break or another control character. Display titles
+ * travel into JSON metadata, locale dictionaries and README files, so the Host bridge,
+ * the generator and the panel all refuse them.
+ * @param value - untrusted candidate title.
+ * @returns whether it contains a control character.
+ */
+export function titleHasControl(value: string): boolean {
+  return TITLE_CONTROL.test(value)
+}
+
+/**
+ * Check a display title after trimming against the generator's limit.
+ * @param title - trimmed title; an empty string means "use the package name".
+ * @returns whether the title is short enough and free of control characters.
+ */
+export function validTitle(title: string): boolean {
+  return title.length > 0 && title.length <= TITLE_MAX && !titleHasControl(title)
+}
+
 /** One Host snapshot, rendered as rows in the panel. */
 export interface Diagnostics {
   /** Node runtime version the Host runs on. */
@@ -89,7 +115,11 @@ export interface ContractReport {
   readonly checkedAt: string
   /** Package name the checks ran against. */
   readonly package: string
-  /** Absolute directory the checks read from. */
+  /**
+   * Absolute directory the checks read from, or an empty string when
+   * `showWorkspacePath` is off (the default): diagnostics do not carry Host paths
+   * unless the user explicitly opts in.
+   */
   readonly root: string
   /** Findings in check order. */
   readonly findings: readonly ContractFinding[]
@@ -107,7 +137,10 @@ export interface InstalledPlugin {
 
 /** The installed-plugin list the panel offers as inspection targets. */
 export interface InstalledList {
-  /** Absolute `node_modules` directory the list came from. */
+  /**
+   * Absolute `node_modules` directory the list came from, or an empty string when
+   * `showWorkspacePath` is off (the default).
+   */
   readonly root: string
   /** Plugins in name order; always includes this package when it can be found. */
   readonly plugins: readonly InstalledPlugin[]
@@ -130,7 +163,11 @@ export interface ScaffoldRequest {
   readonly name: string
   /** Target directory; absolute or `~`-prefixed. Must be empty or absent. */
   readonly directory: string
-  /** Optional display title written into Plugin Manager metadata. */
+  /**
+   * Optional display title written into Plugin Manager metadata and every locale
+   * label: at most {@link TITLE_MAX} characters after trimming, with no line breaks or
+   * control characters.
+   */
   readonly title?: string
   /** Generate a Host-only plugin: no `src/client`, no `dsh.client`. */
   readonly hostOnly?: boolean

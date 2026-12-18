@@ -21,7 +21,7 @@ engineering around it:
 | source | hand-written JS + `client.js` | TSX compiled to a loader bundle + plain-node ESM |
 | rename | hand-edit ~10 files | one command rewrites identity, eight locales and the README |
 | build | "use your deployment tooling" | tsdown + lightningcss, `check:build`, `exports` that resolve |
-| tests | none | 167 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check |
+| tests | none | 197 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check, compatibility probe |
 | upgrade | users find out | daily three-leg matrix (pinned / next / alpha), cordis read from the platform's own peer |
 | plugin details | README fallback | a one-image detail document (`meta.detail`) plus an icon from the shared family, both checked by the contract check |
 | after install | — | the contract check reads the mounted copy and reports the failures that say nothing |
@@ -30,8 +30,28 @@ If it saves you a debugging session, a star helps the next plugin author find it
 
 ## Screenshots
 
+Screenshots of the panel: the live capture of the current release first, then the historical images
+(0.7 / legacy) kept as layout illustrations.
+
+## Live panel
+
+![Plugin starter v0.8.2 live panel running in DSH 0.3.0-rc.3 (Chinese UI)](docs/images/panel-v0.8.2.png)
+
+A real capture of the current build: **DSH 0.3.0-rc.3** web in an isolated profile, running
+`@jiyr0119/dsh-plugin-starter` **v0.8.2** (the 0.x.2 build) with the **Chinese UI**. It is a
+1280×800 dark-theme capture of the panel as shipped: step 01 with the workspace path hidden by
+default (`工作区 —`, since 0.8.2), step 03 checking the installed copy against the contract rules,
+and the capture label in the lower-left corner naming the plugin and version. The panel follows
+DSH's UI language; the English interface uses the same steps with the copy from
+`locale/en.json` / `src/client/locales.ts`.
+
+## Historical screenshots (0.7 / legacy)
+
+The six images below are historical captures and renders from 0.7 and earlier builds, kept as
+layout illustrations only — **none is a capture of the current 0.8.2 build above**.
+
 Installed into a profile, the plugin adds a star entry to the right sidebar's guide page, next to the
-platform's own tools:
+platform's own tools (shown here on DSH `0.2.2-rc.5`):
 
 ![Plugin Starter on the right sidebar guide page](docs/images/guide-en.webp)
 
@@ -41,7 +61,7 @@ step 03 checks the installed copy against the silent-failure rules (bundle id, c
 packaged files, locale metadata, display metadata, engine range), and step 04 hands over the two files to
 edit and the command that rebuilds them, and step 05 generates a brand-new plugin without leaving DSH:
 
-![Plugin Starter panel: Host snapshot and a running probe stream](docs/images/panel-en.webp)
+![Plugin starter panel: Host snapshot and a running probe stream](docs/images/panel-en.webp)
 
 `Stop` aborts the panel's `AbortController`; the gateway forwards the signal as the method's reserved last
 parameter, and the Host stops mid-loop instead of finishing the stream — the wire turns dashed and the
@@ -50,10 +70,19 @@ status line says `Cancelled`:
 ![The same panel after cancelling the probe stream](docs/images/cancel-en.webp)
 
 The panel ships in all eight locales and follows the DSH UI language — the same screens in Chinese are in
-[README.zh.md](README.zh.md). The guide-page images are live captures on DSH `0.2.2-rc.5`; the four panel
-images are deterministic 380px renders made during 0.8 development from the 0.7 component, so their contract
-report shows six rows where this build reports eight (the two display-resource checks are newer). Treat them
-as layout illustrations, not as a capture of the current build.
+[README.zh.md](README.zh.md). Because these are historical images, note how they differ from the
+current build:
+
+- The two guide-page images are live captures on DSH `0.2.2-rc.5`. The English card still shows the older
+  title `Plugin Starter` and both cards show the older description; the current metadata is `Plugin starter`
+  and `插件起步模板` with the descriptions in `locale/*.json`.
+- The four panel/cancel images are deterministic 380px (760px at 2x) renders made during 0.8 development from
+  the 0.7 component. Their contract report shows six rows where this build reports eight (the icon and detail
+  checks were added later), and step 01 displays a real workspace path (`/Users/...`). Since 0.8.2 that path
+  is hidden by default until `showWorkspacePath` is switched on.
+
+They are kept as layout illustrations only and have not been re-shot for this release; for the
+current panel see [Live panel](#live-panel).
 
 **What you get**
 
@@ -99,13 +128,13 @@ src/
   client/panel.tsx    snapshot + cancellable probe (DOM tested)
   client/remote.ts    handwritten descriptors: unary + stream ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 177 unit + DOM + contract cases
+test/                 197 unit + DOM + contract cases
 locale/{en,zh}.json   Plugin Manager title/description/detail
 icon.svg              36×36 family icon, exported as ./icon
 docs/DETAIL.md        the detail document meta.detail points at
 docs/DETAIL.zh.md     its Chinese counterpart
 docs/preview.svg      the one image both documents embed
-docs/images/          README screenshots (en + zh)
+docs/images/          README screenshots (live 0.8.2 capture + legacy en/zh images)
 scripts/smoke-client.mjs
 scripts/scaffold.mjs  generate a new plugin from this one (full or host-only)
 scripts/compat.mjs    point the platform dependencies at one DSH line
@@ -136,11 +165,16 @@ still runs; CI uses Node 24, which is the combination this template is verified 
 
 ```bash
 pnpm install
-pnpm test        # 167 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM
+pnpm test        # 197 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM, compat probe
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
 ```
+
+`showWorkspacePath` is off by default. Turn it on in the plugin's settings form (it is a live `Config` field)
+when you want step 01 to show the Host's working directory, `listInstalled` to include the profile
+`node_modules` path, and the contract report to carry the inspected package root. With the default off those
+fields are `null` / empty, and the copied report omits its `root` line.
 
 ### Try the scaffold in DSH
 
@@ -158,7 +192,7 @@ rm -rf "$DSH_HOME"
 dsh plugin --profile web add -w "file:$PWD"
 ```
 
-Then open the right sidebar → its guide page → **Plugin Starter**, or type `/starter`
+Then open the right sidebar → its guide page → **Plugin starter**, or type `/starter`
 ([what that looks like](#screenshots)).
 
 Once published, the same plugin installs from the registry:
@@ -185,7 +219,9 @@ node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin --verify
 
 The same run is available from the panel: the right-sidebar tab's step 05 asks for the package name, target
 directory, optional title and host-only shape, and generates the package without leaving DSH. The target
-directory follows the same rule as the command — empty or not there yet.
+directory follows the same rule as the command — empty or not there yet — and it must not sit inside this
+package, `~/.dsh`, or the active profile (`DSH_HOME`). The optional display title (`--title`, or the panel's
+Display title field) is at most 120 characters and must not contain line breaks or control characters.
 
 The generator rewrites every identity string that must agree — the npm name, the client bundle id,
 `PACKAGE_NAME`, the composition row, the locale namespace, the tab kind, and the **display identity**: the
@@ -248,6 +284,7 @@ you replace it. That is a signal, not a regression.
 | `test/platform-contract.test.ts` | guard | keep — compiles the contribution shapes against published platform types |
 | `test/config.test.ts` | guard | keep unless you change `Config` |
 | `test/config-read.test.ts` | guard | keep — `.volatile()` fields must be read at call time |
+| `test/compat.test.ts` | guard | keep — an unavailable `next`/`alpha` leg is skipped with a reason; `pinned` stays real and red |
 | `test/request.test.ts` | demo | rewrite with your own payload validation |
 | `test/host-service.test.ts` | demo | rewrite — asserts what `describe` and `watch` return |
 | `test/dom/panel.test.tsx` | demo | rewrite — renders the demo panel |
@@ -264,8 +301,8 @@ you replace it. That is a signal, not a regression.
 
 The platform packages are pinned to the line this starter was written against (`0.3.0-rc.2`). That is
 what makes a build reproducible, and also what makes it blind. `.github/workflows/compat.yml` re-asks the
-question daily against three legs — `pinned`, `next`, `alpha` — running `typecheck + build + test + smoke`
-on each, so a platform break shows up as a red job instead of a user report.
+question daily against three legs — `pinned`, `next`, `alpha`. A leg that resolves runs
+`typecheck + build + test + smoke`, so a platform break shows up as a red job instead of a user report.
 
 ```bash
 pnpm compat --dsh next --dry-run   # which versions would this leg pin?
@@ -276,6 +313,14 @@ pnpm compat --reset                # undo
 The cordis range is **read from the DSH package's own peer dependency**, not guessed: `0.3.0-rc.2` declares
 `@deepseek-ai/cordis ~4.2.0`, so a tree that mixes it with the previous line's `cordis 4.1.0` fails when the
 Remote service is constructed — exactly the breakage the matrix exists to surface.
+
+`pinned` (`0.3.0-rc.2`) is an exact version and always runs. `next` and `alpha` are moving dist-tags, so a
+`probe` job checks the registry first: if the tag is missing, the three platform packages disagree on it, or
+the tagged version is not published yet, that leg is skipped (shown as skipped/neutral) and the probe log
+prints the reason as a notice — an unpublished upstream release is not a compatibility failure. Any leg that
+does resolve runs the real `typecheck + build + test + smoke` steps, and a failure there is still red: the
+matrix does not use `continue-on-error`. `pnpm compat --probe next alpha` asks the same question locally
+without editing `package.json`.
 
 ## Rules this scaffold already follows
 

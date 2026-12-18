@@ -79,6 +79,40 @@ describe.skipIf(!hasGenerator)('runScaffold', () => {
     }
   })
 
+  it('refuses a display title longer than 120 characters before creating anything', async () => {
+    for (const title of ['x'.repeat(121), 'x'.repeat(5000)]) {
+      const out = join(tempBase(), 'pkg')
+      const result = await runScaffold(packageRoot, { name: '@acme/long-title', directory: out, title })
+      expect(result.ok).toBe(false)
+      expect(result.code).toBe('title-invalid')
+      expect(result.directory).toBe(out)
+      expect(result.output).toMatch(/title is too long/u)
+      expect(existsSync(out), 'a refused title must not create the target').toBe(false)
+    }
+  })
+
+  it('refuses title line breaks, tabs and control characters', async () => {
+    for (const title of ['Two\nLines', 'Trailing newline\n', 'Line\rReturn', 'LS\u2028here', 'Tab\there', 'Bell\u0007', 'Esc\u001b[31m']) {
+      const out = join(tempBase(), 'pkg')
+      const result = await runScaffold(packageRoot, { name: '@acme/control-title', directory: out, title })
+      expect(result.ok, JSON.stringify(title)).toBe(false)
+      expect(result.code, JSON.stringify(title)).toBe('title-invalid')
+      expect(result.directory).toBe(out)
+      expect(result.output, JSON.stringify(title)).toMatch(/line breaks or control characters/u)
+      expect(existsSync(out), 'a refused title must not create the target').toBe(false)
+    }
+  })
+
+  it('accepts the 120-character limit and trims surrounding whitespace', async () => {
+    const title = 'T'.repeat(120)
+    const out = join(tempBase(), 'pkg')
+    const result = await runScaffold(packageRoot, { name: '@acme/limit-title', directory: out, title: ` ${title} ` })
+
+    expect(result.ok).toBe(true)
+    const meta = readJson<{ meta: { title: string } }>(join(out, 'locale', 'en.json'))
+    expect(meta.meta.title).toBe(title)
+  }, 20_000)
+
   it('refuses a target directory that is not empty', async () => {
     const out = join(tempBase(), 'pkg')
     mkdirSync(out, { recursive: true })
@@ -107,6 +141,7 @@ describe.skipIf(!hasGenerator)('runScaffold', () => {
   it('refuses the DSH home, the default and the active profile root', async () => {
     const home = homedir()
     for (const out of [
+      join(home, '.dsh'),
       join(home, '.dsh', 'scaffold-boundary-probe'),
       join(home, '.dsh', 'profiles', 'web', 'scaffold-boundary-probe'),
     ]) {
@@ -118,6 +153,12 @@ describe.skipIf(!hasGenerator)('runScaffold', () => {
     const previous = process.env.DSH_HOME
     process.env.DSH_HOME = tempBase()
     try {
+      // The active home itself is refused even when it is an empty directory: a
+      // non-empty check alone would let a generator write the whole package into it.
+      const atHome = await runScaffold(packageRoot, { name: '@acme/blocked', directory: String(process.env.DSH_HOME) })
+      expect(atHome.code).toBe('directory-not-allowed')
+      expect(existsSync(join(String(process.env.DSH_HOME), 'package.json'))).toBe(false)
+
       const out = join(String(process.env.DSH_HOME), 'profiles', 'web', 'scaffold-boundary-probe')
       const result = await runScaffold(packageRoot, { name: '@acme/blocked', directory: out })
       expect(result.code).toBe('directory-not-allowed')
@@ -139,6 +180,39 @@ describe.skipIf(!hasGenerator)('runScaffold', () => {
     expect(result.ok).toBe(false)
     expect(result.code).toBe('directory-not-allowed')
     expect(existsSync(join(packageRoot, 'scaffold-boundary-probe'))).toBe(false)
+  })
+
+  it('does not let a symlink point the target into the active DSH home', async () => {
+    const previous = process.env.DSH_HOME
+    const dshHome = tempBase()
+    mkdirSync(join(dshHome, 'profiles'), { recursive: true })
+    process.env.DSH_HOME = dshHome
+    try {
+      const link = join(tempBase(), 'home-link')
+      symlinkSync(join(dshHome, 'profiles'), link)
+      const out = join(link, 'web', 'scaffold-boundary-probe')
+
+      const result = await runScaffold(packageRoot, { name: '@acme/linked-home', directory: out })
+
+      expect(result.ok).toBe(false)
+      expect(result.code).toBe('directory-not-allowed')
+      expect(existsSync(join(dshHome, 'profiles', 'web', 'scaffold-boundary-probe'))).toBe(false)
+    } finally {
+      if (previous === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = previous
+    }
+  })
+
+  it('refuses a target that is an existing regular file', async () => {
+    const file = join(tempBase(), 'not-a-directory')
+    writeFileSync(file, 'keep me\n')
+
+    const result = await runScaffold(packageRoot, { name: '@acme/file-target', directory: file })
+
+    expect(result.ok).toBe(false)
+    expect(result.code).toBe('directory-not-allowed')
+    expect(result.output).toMatch(/empty or missing/u)
+    expect(readFileSync(file, 'utf8')).toBe('keep me\n')
   })
 
   it('accepts an existing empty directory', async () => {
