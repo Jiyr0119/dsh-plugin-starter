@@ -8,6 +8,7 @@
 [![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-plugin-starter)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
 [![npm downloads](https://img.shields.io/npm/dt/@jiyr0119/dsh-plugin-starter)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
 ![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.x-4c8dff)
+[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
 <!-- badges:end -->
 
 A native **DeepSeek Harness (DSH)** plugin skeleton that already builds, tests, installs, and mounts. It is the

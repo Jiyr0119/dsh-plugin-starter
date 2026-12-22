@@ -138,6 +138,12 @@ const DISPLAY_PROSE_KEYS = ['guide.description', 'command.description']
 const STARTER_SECTIONS = [
   { file: 'README.md', pattern: /## Start a new plugin from this one\n[\s\S]*?(?=\n## |\n*$)/u },
   { file: 'README.zh.md', pattern: /## 从本模板生成新插件\n[\s\S]*?(?=\n## |\n*$)/u },
+  // The template's own identity: badges and the author's plugin-family links must not
+  // travel into a generated package.
+  { file: 'README.md', pattern: /\n?<!-- badges:start -->[\s\S]*?<!-- badges:end -->\n?/u },
+  { file: 'README.zh.md', pattern: /\n?<!-- badges:start -->[\s\S]*?<!-- badges:end -->\n?/u },
+  { file: 'README.md', pattern: /\n?<!-- family:start -->[\s\S]*?<!-- family:end -->\n?/u },
+  { file: 'README.zh.md', pattern: /\n?<!-- family:start -->[\s\S]*?<!-- family:end -->\n?/u },
   // The comparison table and its badges describe the template, not the generated package.
   { file: 'README.md', pattern: /## Why not the official template\?\n[\s\S]*?(?=\n## |\n\*\*What you get\*\*|\n*$)/u },
   { file: 'README.zh.md', pattern: /## 为什么不直接用官方模板\?\n[\s\S]*?(?=\n## |\n\*\*你能拿到什么\*\*|\n*$)/u },
