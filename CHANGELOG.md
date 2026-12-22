@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.8.5] - 2026-12-22
+
+**适配 DSH 0.3.0-rc.4（适配最新 RC）。** 平台 devDependencies 升到 DSH 0.3.0-rc.4；测试与类型检查通过。
+
 ## [0.8.4] - 2026-12-22
 
 **0.8.4 = UI 规范统一（无功能变更）。** UI 统一：checkRow 命中区 ≥24px、圆角改用 --dsw-radius-* token；脚手架生成 README 时剥离原作者徽章与系列链接；README 补 Awesome 徽章。
