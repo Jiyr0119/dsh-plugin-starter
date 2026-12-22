@@ -2,15 +2,20 @@
 
 **[English](README.md)** | [中文](README.zh.md)
 
+<!-- badges:start -->
+[![License](https://img.shields.io/github/license/Jiyr0119/dsh-plugin-starter)](LICENSE)
+[![CI](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-plugin-starter)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
+[![npm downloads](https://img.shields.io/npm/dt/@jiyr0119/dsh-plugin-starter)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
+![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.x-4c8dff)
+<!-- badges:end -->
+
 A native **DeepSeek Harness (DSH)** plugin skeleton that already builds, tests, installs, and mounts. It is the
 distilled scaffolding of [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer), minus
 the domain logic.
 
 ## Why not the official template?
 
-[![CI](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml)
-[![compatibility matrix](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/compat.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/compat.yml)
-[![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-plugin-starter.svg)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
 
 The `dsh-doc` guidance gives you the file shape: a 21-line `package.json` and a hand-written `client.js`.
 That is enough to load, and not enough to maintain. This repository keeps the same contract and adds the

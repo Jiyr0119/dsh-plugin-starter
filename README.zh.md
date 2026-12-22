@@ -2,14 +2,19 @@
 
 [English](README.md) | **中文**
 
+<!-- badges:start -->
+[![License](https://img.shields.io/github/license/Jiyr0119/dsh-plugin-starter)](LICENSE)
+[![CI](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-plugin-starter)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
+[![npm downloads](https://img.shields.io/npm/dt/@jiyr0119/dsh-plugin-starter)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
+![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.x-4c8dff)
+<!-- badges:end -->
+
 一个已经能构建、能测试、能安装、能挂载的 **DeepSeek Harness(DSH)原生插件骨架**。它是
 [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer) 剥离业务逻辑后的脚手架。
 
 ## 为什么不直接用官方模板?
 
-[![CI](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/ci.yml)
-[![兼容矩阵](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/compat.yml/badge.svg)](https://github.com/Jiyr0119/dsh-plugin-starter/actions/workflows/compat.yml)
-[![npm](https://img.shields.io/npm/v/@jiyr0119/dsh-plugin-starter.svg)](https://www.npmjs.com/package/@jiyr0119/dsh-plugin-starter)
 
 `dsh-doc` 给的是**文件形状**:21 行 `package.json` + 手写 `client.js`。这够把插件挂上去,不够长期维护。
 本仓库沿用同一份契约,把工程补在周围:
