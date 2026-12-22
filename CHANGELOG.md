@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.4 (2026-12-22)
+## [0.8.4] - 2026-12-22
 
 **0.8.4 = UI 规范统一（无功能变更）。** UI 统一：checkRow 命中区 ≥24px、圆角改用 --dsw-radius-* token；脚手架生成 README 时剥离原作者徽章与系列链接；README 补 Awesome 徽章。
 
