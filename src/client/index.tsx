@@ -22,7 +22,7 @@
  */
 import { Component, type JSX, type ReactNode } from 'react'
 import { COMMAND_NAME, PACKAGE_NAME, TAB_ID, TAB_KIND } from '../shared'
-import type { ScaffoldRequest, WatchRequest, WatchTick } from '../shared'
+import type { InstallEvent, InstallRequest, ScaffoldRequest, WatchRequest, WatchTick } from '../shared'
 import { DICTS, LOCALE_IDS } from './locales'
 import { Panel, type PanelProps } from './panel'
 import { registerSlot, type SlotsLike } from './register-slot'
@@ -31,6 +31,7 @@ import {
   callDescribe,
   callInspect,
   callInstalled,
+  callInstall,
   callScaffold,
   callWatch,
   type DescribeOutcome,
@@ -223,7 +224,7 @@ function applyImpl(ctx: CtxLike): void {
       }
 
       // The body is a keyed slot entry: `locale` supplies the typed `t` seat and
-      // `inject` supplies the two Host calls, both as props. A host-for-client
+      // `inject` supplies the Host calls as props. A host-for-client
       // contribution may still be mounting, so the callbacks read `face` when called.
       // `registerSlot` states the priority, skips this package's own duplicate, reports
       // a foreign occupant, and puts the controller on the service-scoped fiber: when
@@ -239,6 +240,7 @@ function applyImpl(ctx: CtxLike): void {
           listInstalled: () => callInstalled(face),
           scaffold: (request: ScaffoldRequest) => callScaffold(face, request),
           watch: (request: WatchRequest, signal: AbortSignal): AsyncIterable<WatchTick> => callWatch(face, request, signal),
+          install: (request: InstallRequest, signal: AbortSignal): AsyncIterable<InstallEvent> => callInstall(face, request, signal),
         }),
       }, PanelSeat as unknown as (props: never) => ReactNode)
       const disposeTitle = registerSlot(services, slots, {

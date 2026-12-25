@@ -49,7 +49,7 @@ jobs:
         run: node scripts/compat.mjs --probe next alpha
 
   pinned:
-    name: dsh pinned (0.3.0-rc.2)
+    name: dsh pinned (0.3.0-rc.5)
     # No `needs: probe`: the pinned leg is an exact version and must run even when a
     # moving tag is unavailable (or the probe itself fails).
     runs-on: ubuntu-latest
@@ -66,7 +66,7 @@ jobs:
       # Rewrites package.json: the three platform devDependencies to the leg's DSH
       # version, and cordis to the range that version declares as its peer.
       - name: Point platform dependencies at the leg
-        run: node scripts/compat.mjs --dsh 0.3.0-rc.2
+        run: node scripts/compat.mjs --dsh 0.3.0-rc.5
 
       # The lockfile still describes the pinned leg; this leg resolves its own tree.
       - run: pnpm install --no-frozen-lockfile

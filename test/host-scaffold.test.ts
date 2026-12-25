@@ -11,7 +11,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ScaffoldRequest } from '../src/shared'
 import { StarterService } from '../src/host/remote'
 import { runScaffold } from '../src/host/scaffold'
 
@@ -35,6 +37,17 @@ function tempBase(): string {
 /** Read and parse a generated JSON file. */
 function readJson<T>(file: string): T {
   return JSON.parse(readFileSync(file, 'utf8')) as T
+}
+
+/**
+ * A fake package root whose "generator" only echoes the argv it was given. It makes the
+ * Host bridge's argument plumbing observable without generating a package.
+ */
+function fakeGeneratorRoot(): string {
+  const root = tempBase()
+  mkdirSync(join(root, 'scripts'), { recursive: true })
+  writeFileSync(join(root, 'scripts', 'scaffold.mjs'), 'console.log(process.argv.slice(2).join(\' \'))\n')
+  return root
 }
 
 afterEach(() => {
@@ -259,6 +272,125 @@ describe.skipIf(!hasGenerator)('runScaffold', () => {
     expect(result.output.length).toBeGreaterThan(0)
     expect(existsSync(out)).toBe(false)
   })
+
+  it('generates the clean command template through the Host bridge', async () => {
+    const out = join(tempBase(), 'pkg')
+    const result = await runScaffold(packageRoot, {
+      name: '@acme/host-command',
+      directory: out,
+      title: 'Host Command',
+      template: 'command',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.directory).toBe(out)
+    expect(result.output).toContain('generated @acme/host-command')
+    expect(result.output).toContain('template: command')
+    expect(result.output).toContain('derived command name: acme-host-command')
+    expect(result.output).toContain('next:')
+    expect(readFileSync(join(out, 'src/index.ts'), 'utf8')).toContain("export const COMMAND_NAME = 'acme-host-command'")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("name: '@acme/host-command'")
+    expect(readFileSync(join(out, 'locale/en.json'), 'utf8')).toContain('"title": "Host Command"')
+    expect(existsSync(join(out, 'src/host/remote.ts'))).toBe(false)
+    expect(existsSync(join(out, 'src/client'))).toBe(false)
+    expect(existsSync(join(out, 'scripts', 'scaffold.mjs'))).toBe(false)
+  }, 20_000)
+
+  it('generates the clean panel template through the Host bridge', async () => {
+    const out = join(tempBase(), 'pkg')
+    const result = await runScaffold(packageRoot, {
+      name: '@acme/host-panel',
+      directory: out,
+      title: 'Host Panel',
+      template: 'panel',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.directory).toBe(out)
+    expect(result.output).toContain('generated @acme/host-panel')
+    expect(result.output).toContain('template: panel (clean Host + browser plugin)')
+    expect(result.output).toContain('derived slug: plugin-acme-host-panel / namespace: acmeHostPanel')
+    expect(result.output).toContain('next:')
+    // Both halves are the clean ones: a Host service plus the sidebar client, neither
+    // the starter's demo Remote surface nor its install pipeline.
+    expect(readFileSync(join(out, 'src/index.ts'), 'utf8')).toContain('export const Config = z.object')
+    expect(readFileSync(join(out, 'src/host/remote.ts'), 'utf8')).toContain('export class GreetingService')
+    expect(readFileSync(join(out, 'src/client/index.tsx'), 'utf8')).toContain("export const inject = ['slots', 'locale']")
+    // The panel's tab kind / row id / exported name carry the `plugin-` prefix; the
+    // namespace stays the camelCase identifier.
+    expect(readFileSync(join(out, 'src/shared.ts'), 'utf8')).toContain("TAB_KIND = 'plugin-acme-host-panel'")
+    expect(readFileSync(join(out, 'src/shared.ts'), 'utf8')).toContain("REMOTE_NAMESPACE = 'acmeHostPanel'")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("id: 'plugin-acme-host-panel'")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("name: '@acme/host-panel'")
+    expect(readFileSync(join(out, 'locale/en.json'), 'utf8')).toContain('"title": "Host Panel"')
+    expect(existsSync(join(out, 'src/host/install.ts'))).toBe(false)
+    expect(existsSync(join(out, 'src/host/scaffold.ts'))).toBe(false)
+    expect(existsSync(join(out, 'scripts', 'scaffold.mjs'))).toBe(false)
+  }, 20_000)
+
+  it('prefixes the panel tab kind for a shipped-kind name through the Host bridge', async () => {
+    const out = join(tempBase(), 'pkg')
+    const result = await runScaffold(packageRoot, {
+      name: 'guide',
+      directory: out,
+      template: 'panel',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.output).toContain('derived slug: plugin-guide / namespace: guide')
+    const shared = readFileSync(join(out, 'src/shared.ts'), 'utf8')
+    expect(shared).toContain("TAB_KIND = 'plugin-guide'")
+    expect(shared).toContain("REMOTE_NAMESPACE = 'guide'")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("id: 'plugin-guide'")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("name: 'guide'")
+  }, 20_000)
+})
+
+describe('runScaffold template selection', () => {
+  it('passes the resolved template to the generator and keeps hostOnly as the legacy alias', async () => {
+    const fakeRoot = fakeGeneratorRoot()
+    const cases: { label: string, request: Partial<ScaffoldRequest>, template: string }[] = [
+      { label: 'default', request: {}, template: 'full' },
+      { label: 'legacy hostOnly', request: { hostOnly: true }, template: 'host-only' },
+      { label: 'explicit host-only', request: { template: 'host-only' }, template: 'host-only' },
+      { label: 'command', request: { template: 'command' }, template: 'command' },
+      { label: 'tool', request: { template: 'tool' }, template: 'tool' },
+      { label: 'panel', request: { template: 'panel' }, template: 'panel' },
+      { label: 'template wins over hostOnly', request: { hostOnly: true, template: 'tool' }, template: 'tool' },
+    ]
+    for (const { label, request, template } of cases) {
+      const out = join(tempBase(), 'pkg')
+      const result = await runScaffold(fakeRoot, { name: '@acme/template-probe', directory: out, ...request })
+
+      expect(result.ok, label).toBe(true)
+      const argv = result.output.split(' ')
+      expect(argv, label).toContain('@acme/template-probe')
+      // The bridge resolves the template on its side and always passes `--template <id>`;
+      // the legacy flag is never forwarded.
+      const index = argv.indexOf('--template')
+      expect(argv.slice(index, index + 2), label).toEqual(['--template', template])
+      expect(argv, label).not.toContain('--host-only')
+    }
+  })
+
+  it('refuses an unknown template with template-invalid before spawning the generator', async () => {
+    const fakeRoot = fakeGeneratorRoot()
+    for (const template of ['bogus', 'FULL', '', 42, null] as unknown[]) {
+      const out = join(tempBase(), 'pkg')
+      const result = await runScaffold(fakeRoot, {
+        name: '@acme/bad-template',
+        directory: out,
+        template: template as never,
+      })
+
+      expect(result.ok, JSON.stringify(template)).toBe(false)
+      expect(result.code, JSON.stringify(template)).toBe('template-invalid')
+      expect(result.directory, JSON.stringify(template)).toBe(out)
+      expect(result.output, JSON.stringify(template)).toMatch(/not a valid template/u)
+      expect(result.output, JSON.stringify(template)).not.toContain('--template')
+      expect(existsSync(out), 'a refused template must not create the target').toBe(false)
+    }
+  })
 })
 
 describe('StarterService.scaffold', () => {
@@ -268,4 +400,37 @@ describe('StarterService.scaffold', () => {
     expect(typeof StarterService.prototype.scaffold).toBe('function')
     expect(StarterService.prototype.scaffold.toString()).toMatch(/scaffold\(request, signal\)/u)
   })
+})
+
+describe.skipIf(!hasGenerator)('StarterService.scaffold with the generator', () => {
+  it('runs the requested clean template through the Host service', async () => {
+    const out = join(tempBase(), 'pkg')
+    const service = new StarterService(new Context())
+    const result = await service.scaffold(
+      { name: '@acme/host-tool', directory: out, title: 'Host Tool', template: 'tool' },
+      new AbortController().signal,
+    )
+
+    expect(result.ok).toBe(true)
+    expect(readFileSync(join(out, 'src/index.ts'), 'utf8')).toContain("export const TOOL_NAME = 'acme_host_tool'")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("id: 'acme_host_tool'")
+    expect(existsSync(join(out, 'src/host/remote.ts'))).toBe(false)
+    expect(existsSync(join(out, 'src/client'))).toBe(false)
+  }, 20_000)
+
+  it('runs the panel template through the Host service', async () => {
+    const out = join(tempBase(), 'pkg')
+    const service = new StarterService(new Context())
+    const result = await service.scaffold(
+      { name: '@acme/panel-notes', directory: out, title: 'Panel Notes', template: 'panel' },
+      new AbortController().signal,
+    )
+
+    expect(result.ok).toBe(true)
+    expect(readFileSync(join(out, 'src/shared.ts'), 'utf8')).toContain("REMOTE_NAMESPACE = 'acmePanelNotes'")
+    expect(readFileSync(join(out, 'src/client/index.tsx'), 'utf8')).toContain("ctx.inject(['remote', 'remote.acmePanelNotes']")
+    expect(readFileSync(join(out, 'cordis.patch.yml'), 'utf8')).toContain("id: 'plugin-acme-panel-notes'")
+    expect(readFileSync(join(out, 'src/shared.ts'), 'utf8')).toContain("TAB_KIND = 'plugin-acme-panel-notes'")
+    expect(existsSync(join(out, 'src/host/scaffold.ts'))).toBe(false)
+  }, 20_000)
 })

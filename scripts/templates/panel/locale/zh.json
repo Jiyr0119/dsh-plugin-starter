@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "{{TITLE}}",
+    "description": "在右侧栏添加一个面板标签页，向 Host 请求一句问候；Host 侧提供一个一元 Remote 方法（greet）。"
+  }
+}

@@ -13,8 +13,8 @@
  * is what makes the gateway hand the call to `invokeStream` and return an
  * async-iterable instead of one value.
  */
-import { PACKAGE_NAME, STARTER_NAMESPACE } from '../shared'
-import type { ContractFinding, ContractReport, Diagnostics, InspectRequest, InstalledList, InstalledPlugin, ScaffoldRequest, ScaffoldResult, WatchRequest, WatchTick } from '../shared'
+import { INSTALL_STAGES, PLUGIN_TEMPLATES, PACKAGE_NAME, STARTER_NAMESPACE } from '../shared'
+import type { ContractFinding, ContractReport, Diagnostics, InspectRequest, InstallEvent, InstallRequest, InstallStage, InstalledList, InstalledPlugin, PluginTemplate, ScaffoldRequest, ScaffoldResult, WatchRequest, WatchTick } from '../shared'
 
 /** One Remote failure as it crosses the wire (a `RemoteError` instance on success paths). */
 export interface RemoteFailureLike {
@@ -71,13 +71,14 @@ export interface RemoteLike {
   readonly starter?: StarterFace
 }
 
-/** The mounted namespace face: four unary methods and one stream. */
+/** The mounted namespace face: four unary methods and two streams. */
 export interface StarterFace {
   describe(signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
   inspect(request: InspectRequest, signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
   listInstalled(signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
   scaffold(request: ScaffoldRequest, signal?: AbortSignal): Promise<RemoteResultLike<unknown>>
   watch(request: WatchRequest, signal?: AbortSignal): AsyncIterable<unknown>
+  install(request: InstallRequest, signal?: AbortSignal): AsyncIterable<unknown>
 }
 
 /** A failure this plugin can name, so the panel can localize it by `code`. */
@@ -249,14 +250,23 @@ const SCAFFOLD_REQUEST_CODEC = strictCodec<ScaffoldRequest>(
     // refusing here keeps a half-filled form from producing a package in the wrong place.
     if (value === undefined || value === null) throw new TypeError('scaffold.request must be an object')
     const raw = asRecord(value, 'scaffold.request')
+    // The template is optional on the wire for older callers; when present it must be
+    // one the generator knows, so a typo is refused before it reaches the Host.
+    const template = raw.template
+    if (template !== undefined && (typeof template !== 'string' || !(PLUGIN_TEMPLATES as readonly string[]).includes(template))) {
+      throw new TypeError(`scaffold.request.template must be one of ${PLUGIN_TEMPLATES.join(', ')}`)
+    }
     return {
       name: asString(raw.name, 'scaffold.request.name'),
       directory: asString(raw.directory, 'scaffold.request.directory'),
       ...raw.title === undefined ? {} : { title: asString(raw.title, 'scaffold.request.title') },
+      // `hostOnly` stays on the wire for older callers; the Host lets `template` win when
+      // both are present. The panel itself sends only `template`.
       ...raw.hostOnly === undefined ? {} : { hostOnly: asBoolean(raw.hostOnly, 'scaffold.request.hostOnly') },
+      ...template === undefined ? {} : { template: template as PluginTemplate },
     }
   },
-  'new plugin package name, target directory, optional display title and host-only flag.',
+  'new plugin package name, target directory, optional display title, template and legacy host-only flag.',
 )
 
 const SCAFFOLD_RESULT_CODEC = strictCodec<ScaffoldResult>(
@@ -271,6 +281,55 @@ const SCAFFOLD_RESULT_CODEC = strictCodec<ScaffoldResult>(
     }
   },
   'one generator run: exit status, written (or refused) directory and combined output.',
+)
+
+const INSTALL_REQUEST_CODEC = strictCodec<InstallRequest>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/install:request`,
+  (value) => {
+    // The directory is the entire request: a missing body has nothing to install, so
+    // refuse it here instead of defaulting to a path the Host would have to guess.
+    if (value === undefined || value === null) throw new TypeError('install.request must be an object')
+    const raw = asRecord(value, 'install.request')
+    return { directory: asString(raw.directory, 'install.request.directory') }
+  },
+  'generated plugin directory to install into the running DSH profile.',
+)
+
+const INSTALL_EVENT_CODEC = strictCodec<InstallEvent>(
+  `${PACKAGE_NAME}#${STARTER_NAMESPACE}/install:item`,
+  (value) => {
+    const raw = asRecord(value, 'install.item')
+    if (raw.kind === 'stage') {
+      const stage = asString(raw.stage, 'install.item.stage')
+      if (!(INSTALL_STAGES as readonly string[]).includes(stage)) {
+        throw new TypeError(`install.item.stage must be one of ${INSTALL_STAGES.join(', ')}`)
+      }
+      const status = asString(raw.status, 'install.item.status')
+      if (status !== 'start' && status !== 'ok' && status !== 'failed') {
+        throw new TypeError('install.item.status must be start, ok or failed')
+      }
+      return {
+        kind: 'stage',
+        stage: stage as InstallStage,
+        status,
+        ...raw.detail === undefined ? {} : { detail: asString(raw.detail, 'install.item.detail') },
+        ...raw.output === undefined ? {} : { output: asString(raw.output, 'install.item.output') },
+      }
+    }
+    if (raw.kind === 'done') {
+      return {
+        kind: 'done',
+        ok: asBoolean(raw.ok, 'install.item.ok'),
+        name: asString(raw.name, 'install.item.name'),
+        directory: asString(raw.directory, 'install.item.directory'),
+        ...raw.code === undefined ? {} : { code: asString(raw.code, 'install.item.code') },
+        message: asString(raw.message, 'install.item.message'),
+        ...raw.restartRequired === undefined ? {} : { restartRequired: asBoolean(raw.restartRequired, 'install.item.restartRequired') },
+      }
+    }
+    throw new TypeError('install.item.kind must be stage or done')
+  },
+  'one stage transition or the final outcome of the install stream.',
 )
 
 /** The contribution mounted once per client context. */
@@ -319,7 +378,7 @@ export const STARTER_CONTRIBUTION: StarterContribution = {
       parameters: [{ name: 'request', wire: 'request', source: 'json', codec: SCAFFOLD_REQUEST_CODEC }],
       cancellation: { parameter: 'signal' },
       result: SCAFFOLD_RESULT_CODEC,
-      description: 'Generate a new plugin from this template: rename it and write it to the target directory.',
+      description: 'Generate a new plugin from the chosen template: rename it and write it to the target directory.',
     },
     {
       id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/watch`,
@@ -333,11 +392,23 @@ export const STARTER_CONTRIBUTION: StarterContribution = {
       result: WATCH_TICK_CODEC,
       description: 'Stream ticks from the Host at the configured pace until cancelled.',
     },
+    {
+      id: `${PACKAGE_NAME}#${STARTER_NAMESPACE}/install`,
+      service: STARTER_NAMESPACE,
+      namespace: STARTER_NAMESPACE,
+      method: 'install',
+      mode: 'stream',
+      invocation: { kind: 'direct' },
+      parameters: [{ name: 'request', wire: 'request', source: 'json', codec: INSTALL_REQUEST_CODEC }],
+      cancellation: { parameter: 'signal' },
+      result: INSTALL_EVENT_CODEC,
+      description: 'Install a generated plugin directory into DSH: deps, build, register and verify, streamed stage by stage.',
+    },
   ],
 }
 
 /**
- * Call `starter.describe` and flatten the outcome for the panel.
+ * Call `describe` on the mounted namespace and flatten the outcome for the panel.
  * @param face - the mounted namespace, or null while it is absent.
  * @returns a renderable success or failure value. Never throws.
  */
@@ -359,7 +430,7 @@ export async function callDescribe(face: StarterFace | null): Promise<DescribeOu
 }
 
 /**
- * Call `starter.inspect` and flatten the outcome for the panel.
+ * Call `inspect` on the mounted namespace and flatten the outcome for the panel.
  * @param face - the mounted namespace, or null while it is absent.
  * @returns a renderable report or failure. Never throws.
  */
@@ -381,7 +452,7 @@ export async function callInspect(face: StarterFace | null, target?: string): Pr
 }
 
 /**
- * Call `starter.scaffold` and flatten the outcome for the panel.
+ * Call `scaffold` on the mounted namespace and flatten the outcome for the panel.
  *
  * A refused request is still a successful call: the Host answers with
  * `{ ok: false, directory, output }` rather than a Remote failure, so the panel can show
@@ -428,7 +499,7 @@ export async function callInstalled(face: StarterFace | null): Promise<Installed
 }
 
 /**
- * Open the `starter.watch` stream and validate every item.
+ * Open the `watch` stream and validate every item.
  * @param face - the mounted namespace, or null while it is absent.
  * @param request - tick count override; the Host clamps it.
  * @param signal - caller-owned cancellation, forwarded as the reserved final argument.
@@ -444,5 +515,51 @@ export async function* callWatch(
   const tick = WATCH_TICK_CODEC.create()
   for await (const item of face.watch(request, signal)) {
     yield tick.parse(item)
+  }
+}
+
+/**
+ * Open the `install` stream and validate every event.
+ *
+ * The Host answers a refused install with a terminal `done` event rather than a Remote
+ * failure, so the panel can localize its `code`. Only a missing namespace, a malformed
+ * request/item or a transport failure reaches the caller as an exception; a codec
+ * rejection is reported as `bad-response`, never as an uncoded `TypeError`.
+ *
+ * @param face - the mounted namespace, or null while it is absent.
+ * @param request - the generated plugin directory to install.
+ * @param signal - caller-owned cancellation, forwarded as the reserved final argument.
+ * @returns the decoded stage transitions and the terminal done event.
+ * @throws StarterCallError when the namespace is missing (`no-remote`), or the request
+ *   or an item is malformed (`bad-response`).
+ */
+export async function* callInstall(
+  face: StarterFace | null,
+  request: InstallRequest,
+  signal: AbortSignal,
+): AsyncIterable<InstallEvent> {
+  if (face === null) throw new StarterCallError('no-remote', 'the starter Remote is not mounted')
+  const validated = parseInstallValue(() => INSTALL_REQUEST_CODEC.create().parse(request), 'install.request is malformed')
+  const event = INSTALL_EVENT_CODEC.create()
+  for await (const item of face.install(validated, signal)) {
+    yield parseInstallValue(() => event.parse(item), 'install item is malformed')
+  }
+}
+
+/**
+ * Run one install codec parse, turning a rejection into the stable `bad-response` code
+ * the panel localizes. Only codec failures are wrapped: errors thrown by the stream
+ * itself (cancellation, transport) pass through untouched so the panel can still tell
+ * an abort from a malformed payload.
+ * @param parse - codec parse thunk.
+ * @param what - what was being parsed, for the diagnostic.
+ * @returns the parsed value.
+ * @throws StarterCallError with code `bad-response` when the codec rejects the value.
+ */
+function parseInstallValue<Value>(parse: () => Value, what: string): Value {
+  try {
+    return parse()
+  } catch (error) {
+    throw new StarterCallError('bad-response', `${what}: ${String((error as Error)?.message ?? error)}`)
   }
 }

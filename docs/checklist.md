@@ -1,9 +1,11 @@
 # DSH 插件踩坑清单 / Plugin pitfalls checklist
 
-> 每一条都来自真实发布过的插件（`dsh-workspace-explorer` v0.2–v0.18）。按「症状 → 原因 → 做法」写，
-> 便于新插件直接对照。Scaffold 已经把能自动化的部分编码进构建与测试，其余靠这份清单人工核对。
+> 每一条都来自真实发布过的插件（`dsh-workspace-explorer` v0.2–v0.18）或本模板自身的生成/安装/模板闭环。
+> 按「症状 → 原因 → 做法」写，便于新插件直接对照。Scaffold 已经把能自动化的部分编码进构建与测试，
+> 其余靠这份清单人工核对。
 >
-> 英文摘要见 [`checklist.en.md`](checklist.en.md)：只收「会静默失败」的那些条（不报错、不生效、形状不对）。
+> 英文摘要见 [`checklist.en.md`](checklist.en.md)：只收「会静默失败」或原因容易被误读的那些条
+> （不报错、不生效、形状不对、安装失败但看不出为什么）。
 
 ## 一、清单与装配
 
@@ -167,8 +169,8 @@ module table 解析，编译期看不到真实签名。
 **33. 刚发布的平台版本装不上，报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`**
 原因：pnpm 11 默认拒绝「发布未满一天」的版本（供应链策略）；平台刚出 rc，锁文件里的版本比策略窗口还新，
 `pnpm install --frozen-lockfile` 直接失败，CI 也是同一条红线。
-做法：在仓库根的 `pnpm-workspace.yaml` 里用 `minimumReleaseAgeExclude` 精确列出这几个版本（本模板已列好
-0.3.0-rc.2 那六个），只是解除对**这些版本**的等待，不放宽其他包；等它们满一天后删掉对应行即可。
+做法：如果命中，在仓库根新建 `pnpm-workspace.yaml`（包含 `packages: ['.']`）并用 `minimumReleaseAgeExclude`
+精确列出这几个版本，只解除对**这些版本**的等待，不放宽其他包；等它们满一天后删掉对应行即可。
 
 **34. 装完之后不知道这个插件是干什么的**
 原因：模板把「能跑」当成「有用」—— 首屏全是 Node 版本、PID、运行时长这类诊断数据，它们只证明通路，
@@ -226,3 +228,169 @@ module table 解析，编译期看不到真实签名。
 保持 `[hash]_[local]`。`test/dom/css-injection.test.tsx` 用带旧标签的文档执行 `dsh-css-modules-inline` 的
 `load()` 产物，`smoke-client` 对构建后的 `lib/client.js` 做同样的热重跑，`check:build` 静态拒绝把
 `textContent` 写入包在旧的 `querySelector(...) === null` 守卫里。
+
+**40. 打包的 Desktop 应用里点「安装到 DSH」，报 `pnpm: command not found`（或 `spawn pnpm ENOENT`）**
+原因：`deps` / `build` 阶段直接 spawn `pnpm`，但打包的 Desktop 应用不保证用户 `PATH` 上有全局 pnpm；
+launcher 其实自带 pnpm runtime（`profileContext.packageManager`），只是没被用上。`dsh web` 这类 CLI
+启动的 profile 才是依赖 `PATH` 上的 pnpm 的情况。
+做法：从 profile 的 `profileContext.packageManager` 取 launcher 的 pnpm 调用（`{ command, args, env }`），
+把 `args` 拼在 `install --ignore-workspace` / `build` 参数前面，用 `execFile` 以参数数组执行、不过 shell；
+`env` 只覆盖 `ELECTRON_RUN_AS_NODE`、自带 `PATH` 等必要项，其余继承 Host 环境；profile 没提供时再回退到
+`pnpm`。`deps` 必须带 `--ignore-workspace`：生成目录是独立包，落在某个 pnpm workspace 里时不能去动外层的
+依赖树（生成器 `--verify` 也是这么装的）。命令设超时（deps 240s / build 180s），取消时靠 `AbortSignal`
+杀掉子进程。`test/host-install.test.ts` 用假可执行文件覆盖 launcher 透传、默认 `pnpm` 参数与
+`--ignore-workspace`、输出末尾与中止杀进程。
+
+**41. 目录明明在 `~/.dsh` 之外，生成或安装却被拒；或一个符号链接把目标指进了模板包/profile 却放行**
+原因：边界只覆盖了 `~/.dsh` 与 `DSH_HOME`：活动 profile 不一定在 `~/.dsh` 下 —— 自定义 launcher 会用
+`profileContext` 把 profile（`dir`）和 DSH home（`home`）指到别处，而旧实现只看 `$DSH_HOME` /
+`$DSH_PROFILE_DIR` 环境变量，这一根完全没被检查；`~/.dsh` 自己若是指向别处的符号链接，按字面比较就绕过
+了；`DSH_HOME` 里的 `~` 也没展开。目标路径虽然会 canonical 化，但受保护根不完整、也没全部 canonical 化，
+一个符号链接就能让「干净」的字面路径落进受保护目录。
+做法：先展开 `~`，再 `canonicalPath`（对不存在的尾部逐级向上找最近存在的祖先做 `realpath`，再拼回后缀），
+然后用同一个 `protectedRoot(packageRoot, target, profile)` 判定四类受保护根：模板包自身、`~/.dsh`、活动
+DSH home、活动 profile —— 每个根都先 canonical 化。活动 profile（`dir`）与 DSH home（`home`）**以 launcher
+的 `profileContext` 为准**；`$DSH_HOME` / `$DSH_PROFILE_DIR` 只在拿不到 `profileContext`（裸上下文/CLI）
+时作回退。生成（`scaffold`）与安装（`install`）共用这套判定；安装必须先判边界、再看目录/清单/包名，这样
+`~/.dsh` 下不存在的路径报的是 `directory-not-allowed` 而不是 `not-generated`。
+`test/host-install.test.ts` 覆盖 `DSH_PROFILE_DIR`、未规范化的 `DSH_HOME`、`profileContext` 提供的根
+优先于环境变量、以及指向受保护根的符号链接。
+
+**42. 调 `installBundle` 被拒（相对路径 / `~`）、提示 `already-installed`，或把 `overridden` 当成「重启后生效」**
+原因：插件管理器要的是**绝对本地目录**，不是包名或相对路径；已经在 profile 里装过同名 bundle 时它返回
+`already-installed`；profile 是启动型（无 HMR）或改的是 Host 模块时，它只把变更保存下来，返回
+`restart-required`，不会立刻生效。`overridden` 不是「已保存待重启」——它表示这次变更没有按预期应用；把它
+当成功会让用户以为重启后就会生效。
+做法：传给 `installBundle` 的 spec 用 `canonicalPath` 之后的绝对目录，选项 `{ enabled: true }`；读取返回的
+`application`：`failed` 时把 `error.code` / `diagnostic`（以及 `incompatible` / `platforms` /
+`pendingBuilds`）映射成 `register-failed` 或 `already-installed`；**只有 `restart-required`** 按「成功但需
+重启」处理 —— `done` 带 `restartRequired: true`，跳过可观察校验，并提示重启；`overridden` 或任何未知值一律
+报 `register-failed`（把 `application` 值写进原因），绝不报成重启成功。`test/host-install.test.ts` 覆盖
+`already-installed` 的返回与 reject 两种形态、`restart-required`，以及 `overridden`/未知值失败的负例。
+
+**43. 安装流报「成功」但插件其实没生效；失败/取消原因丢失或状态说错；或不是生成包的目录白跑完 deps/build 才被拒**
+原因：只信 `installBundle` 的返回，没有从插件管理器读回真实状态；失败原因只放在 `done.message` 或只放在
+`output`，面板只显示一句通用错误；只检查 `package.json` 有包名，不检查 `dsh.bundle.patch`，非法/缺失/逃出
+目录的 patch 要等 `register` 才被拒；把失败当异常抛出、流没有终态，面板卡在「进行中」；插件管理器一旦开始
+注册就可能已经应用变更，晚到的取消若直接报 `cancelled` 就是谎报。
+做法：任何命令开始前先校验目标：清单声明了 `dsh.bundle.patch`，且该路径（canonical 化后）是生成目录内的
+普通文件 —— 缺失、不是文件、`..`/绝对路径/符号链接逃出目录都直接 `not-generated`，不跑 deps/build。
+`application === 'applied'` 后再用 `listBundles({ names: [name] })` 校验：bundle 必须在列表里、
+`enabled === true` 且没有 `error`，否则 `verify-failed`。`register`/`verify` 失败时，原因同时写进该阶段
+`output`（管理器错误码、诊断、不兼容包/支持平台、待批准的构建脚本；verify 写原因文本）与 `done.message`
+（单行摘要，`code` 排在最前，长日志只留尾部）；面板把本地化的 `code` 当主文案，Host 的 `done.message`
+作为副行保留，并显示 `output` 尾部。任何拒绝、失败、取消、意外异常都以**恰好一个** `done` 事件收尾，并带
+稳定 `code`（`directory-not-allowed`、`not-generated`、`name-invalid`、`plugin-manager-unavailable`、
+`deps-failed`、`build-failed`、`register-failed`、`already-installed`、`verify-failed`、`cancelled`、
+`install-failed`）；`cancelled` 按「已停止」而非报错呈现；流没等到 `done` 就结束由面板兜底成
+`bad-response`。取消：注册开始前（含命令执行中、阶段之间）中止会杀掉子进程并报 `cancelled`；`register`
+一旦开始就等管理器返回真实结果（`applied` → 继续 verify、`restart-required` → 成功带重启、`failed` →
+`register-failed`、`cancelled` → `cancelled`），`applied` 之后校验跑完、不回滚。
+
+**44. 干净模板里把平台包放进 `dependencies` 或打进产物，运行时行为失灵；或 `inject` 写错后插件静默不激活**
+原因：`@deepseek-ai/cordis`、`@deepseek-ai/dsh-commands`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-typert-protocol`、
+`@deepseek-ai/dsh-client-ui-sidebar-right` 由正在运行的 DSH 从自己的安装树解析；干净模板把它们放在
+`devDependencies` 只是为了拿类型，构建时用 `neverBundle` 保持外置。放进 `dependencies` 会多装/多打一份
+注册表与协议对象，或让 loader 解析到重复实例；`panel` 的浏览器半区还依赖 loader 模块表提供 React
+（`react`/`react-dom`/`react/jsx-runtime`/`react-dom/client` 外置，React 放 peer），它唯一的运行时依赖是
+`Config` schema 用的 `@deepseek-ai/schemastery`。`inject` 服务名写错（`commands` / `tools` / `slots`+`locale`）
+时 Cordis 让插件一直 pending，控制台不报错、命令/工具/面板就是不出现。
+做法：平台包只进 `devDependencies`（`@deepseek-ai/cordis` 同时在 `peerDependencies` 声明），tsdown 的
+`neverBundle` 列出全部 Host 平台包，client bundle 只允许 loader externals；`export const inject = ['commands']`
+对应 `ctx.commands`、`['tools']` 对应 `ctx.tools`、`['slots', 'locale']` 对应面板的槽位与词典服务；注册放进
+`ctx.effect(() => ctx.commands.register(...))` / `ctx.tools.register(...)`，卸载/重载时自动注销；
+`test/identity.test.ts` 守住「平台包只在 devDependencies + 清单只承诺真实存在的导出」，`test/plugin.test.ts` /
+`test/host.test.ts` 用记录型桩上下文验证注册、结果与清理；最后用 `pnpm preflight` 证明它能在真实 profile 里
+安装并组合（`--dump-config` 出现该行）——加载与激活仍需启动 DSH 后确认；改了平台包版本后跑
+`pnpm compat --dsh next --dry-run` 与 `typecheck`。
+Guard: `scripts/templates/shared/test/identity.test.ts`, `scripts/templates/panel/test/identity.test.ts`,
+`scripts/templates/{command,tool}/test/plugin.test.ts`, `scripts/templates/panel/test/host.test.ts`, `pnpm preflight`.
+
+**45. 两个插件撞了同一个斜杠命令或 Agent 工具名；或派生名不合法（数字开头、含 `.`、占了 `run_code`）**
+原因：命令名与工具名是全局注册表里的键；只取裸包名、忽略 scope 就会撞（`@a/echo` 与 `@b/echo`）；npm
+允许 `.`/`~`/数字开头，而平台命令要求 `/^[a-z][a-z0-9_-]*$/`、工具要求 snake_case，且 PTC 的程序入口
+`run_code` 是保留名。
+做法：从包名派生时把 scope 折进去（`@a/echo` → `a-echo` / `a_echo`）；命令：`.`→`_`、`~`→`-`、其它
+非法字符→`-`、数字开头补 `cmd-`、截到 48 字符；工具：非字母数字折成 `_`、数字开头补 `t_`、截到 60 字符、
+`run_code` → `plugin_run_code`。派生名同时写进 `COMMAND_NAME`/`TOOL_NAME`、导出 `name`（= `cordis.patch.yml`
+行 `id`）、`package.json` description、两份 locale 描述与两份 README；`test/identity.test.ts` 把包名、行
+`id`、导出名、元数据与 README 标题钉在一起；模板仓的 `scaffold` 生成器测试里，派生名用例守住唯一性、合法字符集、
+数字前缀与保留名。
+Guard: 模板仓的 `scaffold` 生成器测试, `scripts/templates/*/test/identity.test.ts`.
+
+**46. 干净模板生成完仍带着 starter 的 demo/Remote/安装流水线/文档；或 `--template` 与旧 `--host-only`、`--screenshots` 组合出半成品**
+原因：从 starter 整棵复制再删文件很容易漏（README、CI、测试、模板源码、lockfile）；旧 `--host-only` 与新
+`--template` 同时出现时规则不清；`--screenshots` 的图只属于 `full` 模板；未知模板若先建目录再报错，会留下
+空目标。
+做法：`command`/`tool` 不复制 starter，而是从 `scripts/templates/shared/` + `scripts/templates/<id>/` 叠加
+`LICENSE`/`icon.svg`/`.gitignore`/`tsconfig.build.json` 组装；`panel` 在 `shared/` 上再叠 `panel-shared/`
+（双 bundle 构建/测试件、双冒烟）与 `panel/` 两层，后层覆盖前层。干净模板都不复制 `pnpm-lock.yaml`（首次
+`pnpm install` 自己解析），所以随包 CI/publish/compat 用 `--no-frozen-lockfile`（提交 lockfile 后可自行收紧），
+`--template` 显式值优先于旧的 `--host-only`（后者只作 `host-only` 别名，Host 桥不再转发旧参数）；
+`--screenshots` 与干净模板组合直接拒绝；未知模板在创建目标目录前拒绝（Host 桥返回稳定 `template-invalid`，
+面板本地化）。模板仓的 `scaffold` 生成器测试用「干净包必须缺席/必须存在」清单（panel 另有一份不许出现
+starter demo/install/Remote 示例的残留词表）守住，`test/host-scaffold.test.ts` 用假生成器验证参数解析与拒绝，
+`test/dom/panel.test.tsx` 守住五卡片与 `template-invalid`；缺 `--template` 值的报错必须列全五个模板（`panel`
+不能落在一个手写清单之外），clean 模板的 `identity written in N file(s)` 统计真正写入占位符的文件；三个干净
+模板真跑 `--verify`（install/test/typecheck/build/smoke）与 `pnpm preflight`。
+Guard: 模板仓的 `scaffold` 生成器测试, `test/host-scaffold.test.ts`, `test/dom/panel.test.tsx`.
+
+**47. 干净的客户端模板构建通过，页面却白屏、样式或 live region 不对，或 Host `@Remote` 语法报错**
+原因：客户端 bundle 的 id 与 npm 包名不一致时 loader 什么都不挂载；`dsh.client.inject` 漏了槽位 owner 包
+（`@deepseek-ai/dsh-client-ui-sidebar-right`）或 `locale`/`renderer`，槽位永不解锁；CSS Modules 没有内联成
+`<style data-plugin-css="<包名>/<文件>.css">` 并复用旧标签，热更新后样式仍是旧的；Host 的标准装饰器
+（`@Remote`）没被降级——tsdown 与 vitest 都会在解析 `src/host/remote.ts` 时直接语法错误，而 `vitest.config.ts`
+里根级 plugin 不会被 `test.projects` 继承，装饰器插件必须按工程各注册一次；把 React/cordis/平台包打进 bundle
+会出现第二份运行时；把 live region 在空闲时用 `.status:empty { display:none }` 隐藏，会把它移出无障碍树，
+读屏器可能读不到之后的内容。
+做法：`tsdown.config.ts` 写死 `const ID = '<完整包名>'`，client 只允许 loader externals（`react`、
+`react/jsx-runtime`、`react-dom`、`react-dom/client`、`@deepseek-ai/cordis`），Host 用 `neverBundle` 外置平台包；
+`dsh.client.platform: 'web'` 与 `inject` 列全 owner 包；CSS Modules 走内联插件并复用/就地改写旧 `<style>` 标签；
+tsdown 与 vitest 都用 `typescript.transpileModule` 降级装饰器；live region 始终渲染 `role="status"` 容器，
+不用 `:empty` 隐藏；`test/identity.test.ts` 钉 bundle id 与 `tsdown` 的 `ID`，`test/style.test.ts` 钉只用
+`--dsw-alias-*` token / 390px 换行 / 焦点环 / 状态区域保持渲染，`test/dom/panel.test.tsx` 在 jsdom 里渲染
+真实面板，`smoke-client.mjs` 对构建后的 `lib/client.js` 做热更新重跑，`pnpm build && pnpm smoke && pnpm preflight`
+逐层验证。
+Guard: `scripts/templates/panel/test/identity.test.ts`, `test/style.test.ts`, `test/dom/panel.test.tsx`,
+`scripts/templates/panel-shared/scripts/smoke-client.mjs`.
+
+**48. 干净的侧栏面板模板：标签页不出现、点了没反应、词典漏 key，或错误直接把面板打崩/把原型成员当挂载面**
+原因：keyed 槽位注册没走 `registerSlot()`（同一 cell + 同一 priority 会 throw，重复 apply 或延迟声明会把整次
+`apply()` 拖下水）；Remote 命名空间是异步挂载的，面板没等 `ctx.inject(['remote', 'remote.<namespace>'])` 就调用
+`remote.<namespace>`，或没先 `ctx.remote.$mount(GREET_CONTRIBUTION)`；读取挂载面时直接 `remote.<namespace>`
+或真值判断，会从 `Object.prototype` 上取到继承成员（`constructor`、`toString` 等）并把它当已挂载的 face；
+8 本词典 key 不一致，某种语言露出原始 key；`callGreet` 对 Host 业务错误码（`<namespace>/bad-request`）、
+no-remote、bad-response 不做区分；面板渲染抛错或 `apply()` 抛错让整个 web boot 失败。
+做法：`inject = ['slots', 'locale']`，两处 keyed 槽位（`sidebar.right.pane.tab` + `.title`，key = `TAB_ID`，
+priority 0）都经 `registerSlot()`，`ctx.inject(['remote', 'remote.<namespace>'])` 等到命名空间后再渲染，先
+`$mount` 手写 descriptor（`mode: 'strict'` + `create()`），再用 `Object.hasOwn(remote, '<namespace>')` 只认
+own property（继承成员按未挂载处理，`callGreet` 返回 `no-remote`）；`apply()` try/catch + 面板错误边界；8 语言
+词典同 key 集，`test/locales.test.ts` 断言面板用到的每个 key 都在；`callGreet` 把 no-remote / bad-response /
+Host 业务码分开返回，面板用始终渲染的 `role="status"` 区域播报回复（`aria-live="polite"`、`aria-busy` 随加载
+变化）、`role="alert"` 报错；`test/remote.test.ts` 覆盖 descriptor 形状、codec 与失败映射，
+`test/dom/panel.test.tsx` 覆盖输入→提交→回复、加载态与阻止重复发送、错误与重试，`test/client.test.ts` 用
+桩上下文驱动真实 `apply()`：重复 apply 不重复注册、tab 类型或槽位注册抛错被隔离、继承的原型成员不被当作
+Remote 面、teardown 释放全部注册。
+Guard: `scripts/templates/panel/test/remote.test.ts`, `test/client.test.ts`, `test/locales.test.ts`,
+`test/dom/panel.test.tsx`, `scripts/templates/panel-shared/scripts/smoke-client.mjs`.
+
+**49. 侧栏面板模板的身份/标题对不上：tab kind 顶替内置页面、命名空间撞上原型保留名、标题把词典/JSDoc 写坏**
+原因：`panel` 有三套派生身份——bundle id 必须等于完整包名（客户端模块表键）；标签页 kind 是全局注册表键，
+裸 slug 遇到 `guide`/`file` 等内置 kind 会顶替平台页面；组合行 `id` 与导出 `name` 必须跟 kind 一致；Typert
+命名空间是 `remote.<namespace>` 的属性名，`constructor`/`toString`/`__proto__` 或 `prototype` 会解析到
+`Object.prototype` 上的成员；只取裸包名还会跨 scope 撞名，数字开头在命令/标识符里非法；标题进 `locales.ts`
+的单引号字符串与 JSDoc 时，引号、反斜杠、`*/` 不转义会写坏 TS，而用替换字符串写标题时 `$&`/`$1` 会被当成
+替换模式插回匹配文本。
+做法：`panel` 的 kind / 行 `id` / 导出 `name` 用 `panelKind()` = **`plugin-` + `commandName()`**（`.`→`_`、
+`~`→`-`、数字开头补 `cmd-`、截 48）；命名空间用 `identifierName()`：camelCase，若是 `Object.prototype` 成员或
+`prototype`（或数字开头）则加 `p` 前缀；bundle id 保留完整包名。示例：`@acme/notes` → `plugin-acme-notes` /
+`acmeNotes`；`@a/todo.panel` → `plugin-a-todo_panel` / `aTodoPanel`；`2fa-notes` → `plugin-cmd-2fa-notes` /
+`p2faNotes`；`guide` → `plugin-guide` / `guide`；`constructor` → `plugin-constructor` / `pconstructor`。
+`{{SLUG}}` 进 `TAB_KIND`、`cordis.patch.yml` 行 `id`、导出 `name`、`smoke-client` 断言与两份 README；
+`{{NAMESPACE}}` 进 `REMOTE_NAMESPACE`、服务/descriptor、`remote.<namespace>` 注入、`Object.hasOwn` 守卫与
+`<namespace>/bad-request`；`{{TITLE_LITERAL}}` 在 TS 里产出转义后的单引号字面量、在 JSON 里产出 JSON 字符串，
+`{{TITLE}}` 落在 `.ts`/`.tsx` 时把 `*/` 转义成 `*\/`，标题写入（含 full/host-only 的 `rewriteDisplayIdentity`）
+一律用回调替换；`test/identity.test.ts` 钉包名、bundle id、kind 前缀、行 `id`、命名空间非原型成员、tab id、
+locale 与 README，模板仓的 `scaffold` 生成器测试覆盖 `@acme/notes`、`@a/todo.panel`、`2fa-notes`、`guide`、
+`constructor` 的派生与含引号/`*/`/`$&`/`$1` 的标题。
+Guard: `scripts/templates/panel/test/identity.test.ts`, 模板仓的 `scaffold` 生成器测试.

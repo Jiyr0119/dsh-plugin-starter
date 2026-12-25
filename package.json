@@ -1,7 +1,7 @@
 {
   "name": "@jiyr0119/dsh-plugin-starter",
-  "version": "0.8.5",
-  "description": "DeepSeek Harness 原生插件起步模板：Host Config + 一元/流式两个 Typert Remote 方法 + 右侧栏「起步模板」标签页，构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config, a unary and a streaming Typert Remote method, a right-sidebar Starter tab, with build, test and release scaffolding.",
+  "version": "0.11.1",
+  "description": "DeepSeek Harness 原生插件起步模板：Host Config + 一元/流式 Typert Remote 方法 + 右侧栏「起步模板」标签页 + 五模板插件生成与一键安装，构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config, unary and streaming Typert Remote methods, a right-sidebar Starter tab, five plugin templates and one-click install, with build, test and release scaffolding.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -74,10 +74,10 @@
     "@deepseek-ai/schemastery": "^3.19.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0",
-    "@deepseek-ai/dsh-client-ui-commands": "0.3.0-rc.4",
-    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.3.0-rc.4",
-    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.4",
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-client-ui-commands": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
     "@types/react": "~19.3",
@@ -91,7 +91,7 @@
     "vitest": "^4.1.11"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/cordis": "~4.2.1",
     "react": "^19.3.1"
   },
   "publishConfig": {

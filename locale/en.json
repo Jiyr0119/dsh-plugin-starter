@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Plugin starter",
-    "description": "Adds a Starter tab to the right sidebar and a /starter command. Five steps: a unary Host snapshot, a cancellable stream, a contract check of installed plugins, the next steps, and a generator. It stays offline; Generate writes only to the directory you type.",
+    "description": "Adds a Starter tab to the right sidebar and a /starter command. Five steps: a Host snapshot, a cancellable stream, a contract check of installed plugins, a hand-off, and a generator with five plugin templates and one-click install into the current profile.",
     "detail": "docs/DETAIL.md"
   }
 }

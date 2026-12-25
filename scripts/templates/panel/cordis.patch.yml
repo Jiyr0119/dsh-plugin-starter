@@ -1,0 +1,14 @@
+# Composition patch: inserts this plugin's Host row into the active profile.
+#
+# Two YAML rules, both have crashed real DSH installs:
+# 1. comments start with `#` only — a JS-style block comment is not YAML;
+# 2. the scoped package name MUST be quoted: `@` cannot start a bare scalar, and
+#    without quotes `dsh web` fails while parsing the patch.
+#
+# The quoted row `id` is the `plugin-`-prefixed package-name slug; it matches
+# `TAB_KIND` in `src/shared.ts`, the tab kind and the plugin's exported `name`. The
+# prefix keeps a plugin from claiming a shipped key (a package named `guide` composes
+# as `plugin-guide`). Keep them in step.
+- insert:
+    - id: '{{SLUG}}'
+      name: '{{PACKAGE_NAME}}'

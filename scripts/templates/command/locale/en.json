@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "{{TITLE}}",
+    "description": "Registers the /{{DERIVED_NAME}} slash command, which echoes its input in the composer without sending a model message."
+  }
+}

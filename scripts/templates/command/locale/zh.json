@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "{{TITLE}}",
+    "description": "注册 /{{DERIVED_NAME}} 斜杠命令；它直接在输入框回显内容，不产生模型消息。"
+  }
+}

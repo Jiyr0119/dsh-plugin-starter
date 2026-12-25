@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "{{TITLE}}",
+    "description": "注册 {{DERIVED_NAME}} Agent 工具；它把文本连同字符长度回显给模型。"
+  }
+}

@@ -1,17 +1,18 @@
 /**
- * The panel: proof that both halves of a plugin are wired, plus the four steps that
- * turn this template into someone else's plugin.
+ * The panel: proof that both halves of a plugin are wired, plus the steps that turn
+ * this template into someone else's plugin.
  *
  * Why it is shaped this way: the first thing a plugin author sees after installing the
  * starter is this panel, so it has to answer "what is this" before it demonstrates
  * anything. Each section is therefore a numbered step with one job — verify the unary
- * call, run the cancellable stream, check the installed contract, then hand over the
- * commands and the generator that replace the template — and the reference material
- * (Node, platform, uptime, workspace) sits inside step 1 where it plays the part of
- * evidence, not of a diagnostics dump.
+ * call, run the cancellable stream, check the installed contract, hand over the
+ * commands, then generate a renamed plugin and install it into DSH with one click —
+ * and the reference material (Node, platform, uptime, workspace) sits inside step 1
+ * where it plays the part of evidence, not of a diagnostics dump.
  *
- * Kept free of platform services so the DOM test can render it with stub `describe` and
- * `watch` props: everything platform-shaped lives in `index.tsx`.
+ * Kept free of platform services so the DOM test can render it with stub `describe`,
+ * `watch`, `scaffold` and `install` props: everything platform-shaped lives in
+ * `index.tsx`.
  *
  * Three behaviours are pinned by `test/dom`:
  * - a missing Remote is a transient state, not an error: `describe` is retried on a
@@ -23,8 +24,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
 import styles from './panel.module.css'
 import type { ContractOutcome, DescribeOutcome, ScaffoldOutcome } from './remote'
-import type { ContractFinding, ContractReport, Diagnostics, InstalledList, InstalledPlugin, ScaffoldRequest, WatchRequest, WatchTick } from '../shared'
-import { TITLE_MAX, titleHasControl } from '../shared'
+import type { ContractFinding, ContractReport, Diagnostics, InstallEvent, InstallRequest, InstallStage, InstalledList, InstalledPlugin, PluginTemplate, ScaffoldRequest, WatchRequest, WatchTick } from '../shared'
+import { INSTALL_STAGES, PLUGIN_TEMPLATES, TITLE_MAX, titleHasControl } from '../shared'
 
 /** Resolve a CSS-module class name, falling back to the literal key. */
 const C = (key: string): string => styles[key] ?? key
@@ -57,6 +58,44 @@ const SCAFFOLD_ERROR_KEYS: Record<string, string> = {
   'name-invalid': 'panel.scaffold.error.name-invalid',
   'directory-not-allowed': 'panel.scaffold.error.directory-not-allowed',
   'title-invalid': 'panel.scaffold.error.title-invalid',
+  'template-invalid': 'panel.scaffold.error.template-invalid',
+}
+
+/**
+ * Locale key stem for each template card. Wire ids are kebab-case while the existing
+ * dictionary keys use the camelCase `hostOnly` spelling; this one table lets the cards
+ * be driven by {@link PLUGIN_TEMPLATES} without one copy-pasted JSX block per template.
+ */
+const TEMPLATE_LOCALE_KEY: Readonly<Record<PluginTemplate, string>> = {
+  full: 'full',
+  'host-only': 'hostOnly',
+  command: 'command',
+  tool: 'tool',
+  panel: 'panel',
+}
+
+/**
+ * Install refusals and failures this panel can explain in the reader's language.
+ *
+ * The Host always ends the install stream with a `done` event whose `code` names the
+ * failure; anything not listed here — a future Host code — falls back to the carried
+ * `message`, which the Host writes as a diagnostic. `cancelled` is absent on purpose:
+ * the panel renders it as a stopped run, not as an error.
+ */
+const INSTALL_ERROR_KEYS: Record<string, string> = {
+  'directory-not-allowed': 'panel.install.error.directory-not-allowed',
+  'not-generated': 'panel.install.error.not-generated',
+  'name-invalid': 'panel.install.error.name-invalid',
+  'plugin-manager-unavailable': 'panel.install.error.plugin-manager-unavailable',
+  'deps-failed': 'panel.install.error.deps-failed',
+  'build-failed': 'panel.install.error.build-failed',
+  'register-failed': 'panel.install.error.register-failed',
+  'already-installed': 'panel.install.error.already-installed',
+  'verify-failed': 'panel.install.error.verify-failed',
+  'install-failed': 'panel.install.error.install-failed',
+  'no-remote': 'panel.install.error.no-remote',
+  'bad-response': 'panel.install.error.bad-response',
+  'local-error': 'panel.install.error.local-error',
 }
 
 /** Where the probe currently stands. */
@@ -66,6 +105,63 @@ type Phase = 'idle' | 'running' | 'done' | 'cancelled' | 'failed'
 interface Failure {
   readonly code: string
   readonly error: string
+}
+
+/**
+ * One failed install. When `code` is one the panel localizes, `hostMessage` keeps the
+ * Host's own `done.message` so detailed diagnostics (manager errors, verification
+ * reasons) render as a secondary line instead of being swallowed by the short
+ * localized sentence.
+ */
+interface InstallFailure extends Failure {
+  /** The Host's `done.message` when it was non-empty; absent for transport failures. */
+  readonly hostMessage?: string
+}
+
+/** Where one install attempt currently stands. */
+type InstallPhase = 'idle' | 'running' | 'done' | 'failed' | 'cancelled'
+
+/** One stage row: not reached yet, in flight, passed, or failed. */
+type StageStatus = 'pending' | 'running' | 'ok' | 'failed'
+
+/**
+ * Everything one install attempt shows. Kept in one value so a new attempt resets the
+ * stage rows, output and outcome together instead of leaving a previous run's line
+ * next to the new one.
+ */
+interface InstallRun {
+  readonly phase: InstallPhase
+  /** The generated directory the stream was opened for. */
+  readonly directory: string
+  /** Stage states keyed by wire stage name; one row per {@link INSTALL_STAGES}. */
+  readonly stages: Readonly<Record<InstallStage, StageStatus>>
+  /** Raw last output tail from a stage event; rendered through {@link outputTail}. */
+  readonly output: string
+  /** Coded failure from the terminal `done` (or a stream-level error); null otherwise. */
+  readonly failure: InstallFailure | null
+  /** npm package name the Host read back; empty until a `done` event arrives. */
+  readonly name: string
+  /** Whether a successful install needs a DSH restart to take effect. */
+  readonly restartRequired: boolean
+}
+
+/** Fresh stage rows for a new attempt. */
+const EMPTY_STAGES: Readonly<Record<InstallStage, StageStatus>> = {
+  deps: 'pending',
+  build: 'pending',
+  register: 'pending',
+  verify: 'pending',
+}
+
+/** The state before the reader has asked for any install. */
+const IDLE_INSTALL: InstallRun = {
+  phase: 'idle',
+  directory: '',
+  stages: EMPTY_STAGES,
+  output: '',
+  failure: null,
+  name: '',
+  restartRequired: false,
 }
 
 /** Props handed to the panel by the slot wrapper. */
@@ -86,6 +182,12 @@ export interface PanelProps {
   readonly listInstalled?: () => Promise<InstalledList | null>
   /** Generator call, injected by `index.tsx`; never throws. Optional for older hosts. */
   readonly scaffold?: (request: ScaffoldRequest) => Promise<ScaffoldOutcome>
+  /**
+   * Install stream, injected by `index.tsx`; yields stage progress and a terminal
+   * `done` event. Optional for older hosts: the default stub fails the run with a
+   * localized error instead of taking the pane down.
+   */
+  readonly install?: (request: InstallRequest, signal: AbortSignal) => AsyncIterable<InstallEvent>
   /**
    * Backoff schedule (milliseconds) for the transient `no-remote` state. Empty means
    * "do not retry"; tests pass `[]` to keep the failure path deterministic.
@@ -134,6 +236,20 @@ export function Panel({
     code: 'local-error',
     error: 'the generator is not wired in this client',
   }),
+  install = async function * (request: InstallRequest): AsyncIterable<InstallEvent> {
+    // Older hosts have no installer: end the stream with a coded refusal so the panel
+    // shows the same localized line it would for a Host-side local failure.
+    yield {
+      kind: 'done',
+      ok: false,
+      name: '',
+      directory: request.directory,
+      code: 'local-error',
+      // Empty on purpose: this is our own stub, not a Host diagnostic, so the panel
+      // shows only the localized `local-error` line and no English secondary text.
+      message: '',
+    }
+  },
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
 }: PanelProps): JSX.Element {
   // Generated, not fixed: `keepMounted` tabs can appear in two panes at once, and a
@@ -147,7 +263,7 @@ export function Panel({
   const scaffoldNameId = useId()
   const scaffoldDirectoryId = useId()
   const scaffoldPluginTitleId = useId()
-  const scaffoldHostOnlyId = useId()
+  const templateGroupId = useId()
   const scaffoldNameErrorId = useId()
   const scaffoldDirectoryErrorId = useId()
   const scaffoldTitleErrorId = useId()
@@ -168,18 +284,26 @@ export function Panel({
   const [scaffoldName, setScaffoldName] = useState('')
   const [scaffoldDirectory, setScaffoldDirectory] = useState('')
   const [scaffoldPluginTitle, setScaffoldPluginTitle] = useState('')
-  const [scaffoldHostOnly, setScaffoldHostOnly] = useState(false)
+  const [scaffoldTemplate, setScaffoldTemplate] = useState<PluginTemplate>('full')
   const [scaffolding, setScaffolding] = useState(false)
   const [scaffoldOutcome, setScaffoldOutcome] = useState<ScaffoldOutcome | null>(null)
+  const [installRun, setInstallRun] = useState<InstallRun>(IDLE_INSTALL)
   const [fieldErrors, setFieldErrors] = useState({ name: false, directory: false, title: false })
   const stream = useRef<AbortController | null>(null)
+  const installStream = useRef<AbortController | null>(null)
   const mounted = useRef(true)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Focus lives on controls that disappear mid-run: the install button is disabled the
+  // moment a run starts and the Stop button unmounts the moment it ends.
+  const installButtonRef = useRef<HTMLButtonElement | null>(null)
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
+  const installStatusRef = useRef<HTMLParagraphElement | null>(null)
+  const previousInstallPhase = useRef<InstallPhase>('idle')
   // The slot host calls `inject()` per render, so the injected callbacks may be new
   // identities every time. Read them through a ref: the effects below must run once,
   // not once per injected identity.
-  const call = useRef({ describe, watch, inspect, listInstalled, scaffold })
-  call.current = { describe, watch, inspect, listInstalled, scaffold }
+  const call = useRef({ describe, watch, inspect, listInstalled, scaffold, install })
+  call.current = { describe, watch, inspect, listInstalled, scaffold, install }
   // Same reasoning for the retry policy: a literal array prop must not restart the
   // mount effect and re-issue `describe` on every render.
   const backoff = useRef(retryDelaysMs)
@@ -295,6 +419,126 @@ export function Panel({
 
   const stop = useCallback(() => { stream.current?.abort() }, [])
 
+  /**
+   * Open the install stream for one generated directory and fold its events into the
+   * stage rows. Every update is guarded by the mounted ref and by the controller still
+   * being the current one, so a superseded run (new generate, retry, unmount) cannot
+   * paint over the run that replaced it.
+   * @param directory - the generated plugin directory to install.
+   */
+  const startInstall = useCallback((directory: string) => {
+    installStream.current?.abort()
+    const controller = new AbortController()
+    installStream.current = controller
+    // A new attempt starts from clean rows: a previous failure's output and stage marks
+    // must not sit next to this run's progress.
+    setInstallRun({ ...IDLE_INSTALL, phase: 'running', directory, stages: { ...EMPTY_STAGES } })
+    const cancelled = (): void => {
+      setInstallRun((current) => ({
+        ...current,
+        phase: 'cancelled',
+        stages: interruptedStages(current.stages),
+        failure: null,
+      }))
+    }
+    void (async () => {
+      let finished = false
+      // A failed stage's detail is the last-resort message for a `done` event that
+      // carries no summary; the failure line itself waits for `done`, whose stable
+      // code the panel can localize instead of flashing the English fallback.
+      let stageDetail = ''
+      try {
+        for await (const event of call.current.install({ directory }, controller.signal)) {
+          if (!mounted.current || installStream.current !== controller) return
+          if (event.kind === 'stage') {
+            const status: StageStatus = event.status === 'start' ? 'running' : event.status
+            if (event.status === 'failed') stageDetail = event.detail ?? ''
+            setInstallRun((current) => ({
+              ...current,
+              stages: { ...current.stages, [event.stage]: status },
+              output: event.output === undefined ? current.output : event.output,
+            }))
+            continue
+          }
+          finished = true
+          if (event.code === 'cancelled') {
+            // The Host reports an abort as a terminal done event with this code; that is
+            // a stopped run, not an error, so no alert and retry stays available.
+            setInstallRun((current) => ({
+              ...current,
+              phase: 'cancelled',
+              stages: interruptedStages(current.stages),
+              failure: null,
+              name: event.name,
+              directory: event.directory === '' ? current.directory : event.directory,
+            }))
+            break
+          }
+          if (event.ok) {
+            setInstallRun((current) => ({
+              ...current,
+              phase: 'done',
+              name: event.name,
+              directory: event.directory === '' ? current.directory : event.directory,
+              restartRequired: event.restartRequired === true,
+              failure: null,
+            }))
+            break
+          }
+          setInstallRun((current) => ({
+            ...current,
+            phase: 'failed',
+            name: event.name,
+            directory: event.directory === '' ? current.directory : event.directory,
+            failure: {
+              code: event.code ?? '',
+              // Prefer the Host's summary; if it is empty, keep the failed stage's
+              // detail so the alert is never a bare prefix.
+              error: event.message !== '' ? event.message : stageDetail,
+              // Kept separately so a localized code can still show the Host's own
+              // explanation beneath the short translated sentence.
+              ...event.message === '' ? {} : { hostMessage: event.message },
+            },
+          }))
+          break
+        }
+        if (!mounted.current || installStream.current !== controller) return
+        if (finished) return
+        if (controller.signal.aborted) {
+          cancelled()
+          return
+        }
+        // The contract promises exactly one `done`; a stream that just stops is a
+        // transport failure, and the reader needs to know the install is unverified.
+        setInstallRun((current) => ({
+          ...current,
+          phase: 'failed',
+          stages: interruptedStages(current.stages),
+          failure: { code: 'bad-response', error: 'the install stream ended without a done event' },
+        }))
+      } catch (error) {
+        if (!mounted.current || installStream.current !== controller) return
+        if (controller.signal.aborted) {
+          cancelled()
+          return
+        }
+        setInstallRun((current) => ({
+          ...current,
+          phase: 'failed',
+          stages: interruptedStages(current.stages),
+          failure: {
+            code: (error as { code?: string }).code ?? 'local-error',
+            error: String((error as Error)?.message ?? error),
+          },
+        }))
+      } finally {
+        if (installStream.current === controller) installStream.current = null
+      }
+    })()
+  }, [])
+
+  const cancelInstall = useCallback(() => { installStream.current?.abort() }, [])
+
   /** Hand the filled-in form to the generator; the panel only renders what comes back. */
   const generate = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -310,11 +554,17 @@ export function Panel({
       && (title.length > TITLE_MAX || titleHasControl(title) || titleHasControl(scaffoldPluginTitle))
     setFieldErrors({ name: missingName, directory: missingDirectory, title: titleInvalid })
     if (missingName || missingDirectory || titleInvalid) return
+    // A new generation replaces the previous output, so any install of that output is
+    // stopped and its rows are cleared; the old run's loop ignores itself once the
+    // controller is no longer current.
+    installStream.current?.abort()
+    installStream.current = null
+    setInstallRun(IDLE_INSTALL)
     const request: ScaffoldRequest = {
       name: scaffoldName.trim(),
       directory: scaffoldDirectory.trim(),
       ...title === '' ? {} : { title },
-      hostOnly: scaffoldHostOnly,
+      template: scaffoldTemplate,
     }
     setScaffolding(true)
     setScaffoldOutcome(null)
@@ -332,7 +582,7 @@ export function Panel({
         if (mounted.current) setScaffolding(false)
       }
     })()
-  }, [scaffoldName, scaffoldDirectory, scaffoldPluginTitle, scaffoldHostOnly])
+  }, [scaffoldName, scaffoldDirectory, scaffoldPluginTitle, scaffoldTemplate])
 
   /**
    * Copy one command, falling back to selecting it in place: a webview may refuse the
@@ -378,12 +628,41 @@ export function Panel({
     return () => {
       mounted.current = false
       stream.current?.abort()
+      installStream.current?.abort()
       if (copyTimer.current !== null) {
         clearTimeout(copyTimer.current)
         copyTimer.current = null
       }
     }
   }, [refresh, check, loadInstalled])
+
+  // Move keyboard focus with the run instead of letting it fall back to the document
+  // body: on start it lands on Stop (the install button just became disabled), and on
+  // settle it continues on Retry when there is one, or on the status line after a
+  // successful install (whose button is now disabled).
+  useEffect(() => {
+    const previous = previousInstallPhase.current
+    previousInstallPhase.current = installRun.phase
+    if (previous === installRun.phase) return
+    const active = document.activeElement
+    const focusLost = active === null || active === document.body
+    if (installRun.phase === 'running') {
+      // Only pull focus when it sat on the control that just went disabled or was
+      // already lost; a reader who moved elsewhere deliberately keeps their place.
+      if (focusLost || active === installButtonRef.current) cancelButtonRef.current?.focus()
+      return
+    }
+    if (previous !== 'running') return
+    // The Stop button is gone. Continue on the install/retry button when it is usable,
+    // otherwise put focus on the status line so the outcome is read in place.
+    if (!focusLost && active !== cancelButtonRef.current) return
+    const next = installButtonRef.current
+    if (next !== null && !next.disabled) {
+      next.focus()
+      return
+    }
+    installStatusRef.current?.focus()
+  }, [installRun.phase])
 
   const online = snapshot !== null && snapshot.ok && snapshotFailure === null
   const status = snapshotFailure !== null
@@ -399,6 +678,21 @@ export function Panel({
   const scaffoldFailureKey = scaffoldOutcome !== null && scaffoldOutcome.ok && !scaffoldOutcome.result.ok
     ? SCAFFOLD_ERROR_KEYS[scaffoldOutcome.result.code ?? '']
     : undefined
+  /** Directory of the successful generation, or empty while there is nothing to install. */
+  const generatedDirectory = scaffoldOutcome !== null && scaffoldOutcome.ok && scaffoldOutcome.result.ok
+    ? scaffoldOutcome.result.directory
+    : ''
+  const installing = installRun.phase === 'running'
+  const installOutputTail = outputTail(installRun.output)
+  /**
+   * What the install button opens the stream for. A retry reuses the canonical
+   * directory the Host reported in `done` when it gave one (it may differ from the
+   * scaffold path on macOS symlinks or `~` expansion); the raw generated path is only
+   * the fallback before any `done` has arrived.
+   */
+  const installTarget = installRun.directory !== '' ? installRun.directory : generatedDirectory
+  /** Host's own explanation shown under a localized failure, when there is one. */
+  const installHostDetail = installRun.failure === null ? null : installHostMessageText(installRun.failure)
   /** A generator run needs both required fields; an empty submit can only fail. */
   const scaffoldReady = scaffoldName.trim().length > 0 && scaffoldDirectory.trim().length > 0
 
@@ -679,18 +973,36 @@ export function Panel({
               ? <p id={scaffoldTitleErrorId} className={C('fieldError')} role="alert">{t('panel.scaffold.error.title-invalid')}</p>
               : null}
           </div>
-          <div className={C('checkRow')}>
-            <input
-              id={scaffoldHostOnlyId}
-              className={C('checkbox')}
-              type="checkbox"
-              checked={scaffoldHostOnly}
-              onChange={(event) => { setScaffoldHostOnly(event.currentTarget.checked) }}
-            />
-            <label className={C('checkLabel')} htmlFor={scaffoldHostOnlyId}>{t('panel.scaffold.hostOnly')}</label>
-          </div>
+          {/* One native radio per template in a fieldset: the template shape is a choice between
+              named cards driven by PLUGIN_TEMPLATES, and the legend names the group for
+              screen readers. */}
+          <fieldset className={C('templates')}>
+            <legend className={C('fieldLabel')}>{t('panel.scaffold.template.legend')}</legend>
+            <div className={C('templateGrid')}>
+              {PLUGIN_TEMPLATES.map((template) => {
+                const key = TEMPLATE_LOCALE_KEY[template]
+                const selected = scaffoldTemplate === template
+                return (
+                  <label key={template} className={C('templateCard')} data-template={template} data-selected={selected}>
+                    <input
+                      className={C('checkbox')}
+                      type="radio"
+                      name={templateGroupId}
+                      value={template}
+                      checked={selected}
+                      onChange={() => { setScaffoldTemplate(template) }}
+                    />
+                    <span className={C('templateBody')}>
+                      <span className={C('templateTitle')}>{t(`panel.scaffold.template.${key}`)}</span>
+                      <span className={C('templateDesc')}>{t(`panel.scaffold.template.${key}.desc`)}</span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
           <div className={C('formFoot')}>
-            <button type="submit" className={C('button')} disabled={scaffolding || !scaffoldReady}>
+            <button type="submit" className={C('button')} disabled={scaffolding || installing || !scaffoldReady}>
               {scaffolding ? t('panel.scaffold.running') : t('panel.scaffold.run')}
             </button>
           </div>
@@ -700,13 +1012,86 @@ export function Panel({
           ? null
           : scaffoldOutcome.ok && scaffoldOutcome.result.ok
               ? (
-                <div className={C('scaffoldResult')} role="status" aria-live="polite">
-                  <span className={C('fieldLabel')}>{t('panel.scaffold.output')}</span>
-                  <pre className={C('scaffoldOutput')} tabIndex={0} aria-label={t('panel.scaffold.output')}>
-                    <code className={C('scaffoldDirectory')}>{scaffoldOutcome.result.directory}</code>
-                    {scaffoldOutput === '' ? null : `\n${scaffoldOutput}`}
-                  </pre>
-                </div>
+                <>
+                  {/* The output stays the finished generation's evidence; the install
+                      flow below is a sibling so its own live region never nests here. */}
+                  <div className={C('scaffoldResult')} role="status" aria-live="polite">
+                    <span className={C('fieldLabel')}>{t('panel.scaffold.output')}</span>
+                    <pre className={C('scaffoldOutput')} tabIndex={0} aria-label={t('panel.scaffold.output')}>
+                      <code className={C('scaffoldDirectory')}>{generatedDirectory}</code>
+                      {scaffoldOutput === '' ? null : `\n${scaffoldOutput}`}
+                    </pre>
+                  </div>
+                  <div className={C('installPanel')} data-install-phase={installRun.phase}>
+                    <div className={C('installBar')}>
+                      <button
+                        ref={installButtonRef}
+                        type="button"
+                        className={`${C('button')} ${C('primary')}`}
+                        onClick={() => { startInstall(installTarget) }}
+                        disabled={installing || installRun.phase === 'done'}
+                      >
+                        {installButtonLabel(t, installRun.phase)}
+                      </button>
+                      {installing
+                        ? <button ref={cancelButtonRef} type="button" className={C('button')} onClick={cancelInstall}>{t('panel.install.cancel')}</button>
+                        : null}
+                    </div>
+                    {installRun.phase === 'idle'
+                      ? null
+                      : (
+                        <div className={C('installProgress')}>
+                          {/* One row per wire stage in pipeline order. The status word is
+                              render text, so the state is never carried by colour alone. */}
+                          <ol className={C('stages')} aria-label={t('panel.install.stages')}>
+                            {INSTALL_STAGES.map((stage) => (
+                              <li key={stage} className={C('stageRow')} data-stage={stage} data-state={installRun.stages[stage]}>
+                                <span className={C('stageDot')} aria-hidden="true" />
+                                <span className={C('stageName')}>{t(`panel.install.stage.${stage}`)}</span>
+                                <span className={C('stageStatus')}>{t(`panel.install.stage.status.${installRun.stages[stage]}`)}</span>
+                              </li>
+                            ))}
+                          </ol>
+                          {installOutputTail === ''
+                            ? null
+                            : (
+                              <pre className={C('installOutput')} tabIndex={0} aria-label={t('panel.install.output')}>
+                                {installOutputTail}
+                              </pre>
+                            )}
+                          {installRun.failure === null
+                            ? null
+                            : (
+                              // One alert for both lines: the localized sentence is the
+                              // headline, and the Host's own message stays underneath so
+                              // detailed diagnostics are never swallowed by the short copy.
+                              <div className={C('installError')} role="alert">
+                                <p className={C('error')}>
+                                  {t('panel.install.failed')} {installFailureText(t, installRun.failure)}
+                                </p>
+                                {installHostDetail === null
+                                  ? null
+                                  : (
+                                    <p className={C('installDetail')}>
+                                      {t('panel.install.hostMessage')} {installHostDetail}
+                                    </p>
+                                  )}
+                              </div>
+                            )}
+                          <p
+                            ref={installStatusRef}
+                            className={`${C('phase')} ${C('installStatus')}`}
+                            role="status"
+                            aria-live="polite"
+                            aria-busy={installing}
+                            tabIndex={-1}
+                          >
+                            {installPhaseText(t, installRun)}
+                          </p>
+                        </div>
+                      )}
+                  </div>
+                </>
               )
             : scaffoldOutcome.ok
               ? (
@@ -719,7 +1104,7 @@ export function Panel({
                 )
               : (
                   <p className={`${C('error')} ${C('scaffoldError')}`} role="alert">
-                    {t('panel.scaffold.failed')} {failureText(t, scaffoldOutcome)}
+                    {t('panel.scaffold.failed')} {scaffoldFailureText(t, scaffoldOutcome)}
                   </p>
                 )}
       </section>
@@ -779,6 +1164,104 @@ function phaseLabel(t: (key: string) => string, phase: Phase): string {
 function failureText(t: (key: string) => string, failure: Failure): string {
   const key = FAILURE_KEYS[failure.code]
   return key === undefined ? failure.error : t(key)
+}
+
+/**
+ * Localized text for a scaffold failure that arrives outside a {@link ScaffoldResult}
+ * (a Remote error envelope): known scaffold codes are explained in the panel's own
+ * language, then the shared transport mapping applies. Refusals carried inside a
+ * `ScaffoldResult` are localized through {@link SCAFFOLD_ERROR_KEYS} directly in the render.
+ * @param t - namespace-bound translate.
+ * @param failure - the failed generator call.
+ * @returns the line shown after the "generation failed" prefix.
+ */
+function scaffoldFailureText(t: (key: string) => string, failure: Failure): string {
+  const key = SCAFFOLD_ERROR_KEYS[failure.code]
+  return key === undefined ? failureText(t, failure) : t(key)
+}
+
+/**
+ * Turn stages that were still in flight when a run stopped back into "pending".
+ * A stopped row must not keep claiming to be running once the stream is gone.
+ * @param stages - stage rows at the moment the run stopped.
+ * @returns a copy where no row is left `running`.
+ */
+function interruptedStages(stages: Readonly<Record<InstallStage, StageStatus>>): Readonly<Record<InstallStage, StageStatus>> {
+  const next: Record<InstallStage, StageStatus> = { ...stages }
+  for (const stage of INSTALL_STAGES) {
+    if (next[stage] === 'running') next[stage] = 'pending'
+  }
+  return next
+}
+
+/**
+ * Label for the install button, which also carries the run's primary state cue.
+ * @param t - namespace-bound translate.
+ * @param phase - current install phase.
+ * @returns the button text.
+ */
+function installButtonLabel(t: (key: string) => string, phase: InstallPhase): string {
+  switch (phase) {
+    case 'running': return t('panel.install.running')
+    case 'done': return t('panel.install.installed')
+    case 'failed':
+    case 'cancelled': return t('panel.install.retry')
+    default: return t('panel.install.run')
+  }
+}
+
+/**
+ * Localized line for the install live region.
+ * @param t - namespace-bound translate.
+ * @param run - the current install attempt.
+ * @returns the status paragraph text; empty while failed, where the alert states it once.
+ */
+function installPhaseText(t: (key: string) => string, run: InstallRun): string {
+  switch (run.phase) {
+    case 'running': {
+      // Name the stage in flight so each start/ok transition changes this line; the
+      // stage list below it stays the detailed record.
+      const active = INSTALL_STAGES.find((stage) => run.stages[stage] === 'running')
+      return active === undefined
+        ? t('panel.install.running')
+        : `${t('panel.install.running')} · ${t(`panel.install.stage.${active}`)}`
+    }
+    case 'done': {
+      const name = run.name !== '' ? run.name : run.directory
+      const line = `${t('panel.install.success')} ${name}`
+      return run.restartRequired ? `${line} ${t('panel.install.restartHint')}` : line
+    }
+    case 'cancelled': return t('panel.install.cancelled')
+    // `failed` renders no phase line: the error paragraph states it once.
+    case 'failed': return ''
+    default: return ''
+  }
+}
+
+/**
+ * Localized text for one install failure, falling back to the Host's message.
+ * @param t - namespace-bound translate.
+ * @param failure - the coded failure.
+ * @returns the line shown after the "install failed" prefix.
+ */
+function installFailureText(t: (key: string) => string, failure: Failure): string {
+  const key = INSTALL_ERROR_KEYS[failure.code]
+  if (key !== undefined) return t(key)
+  return failure.error !== '' ? failure.error : t('panel.install.error.local-error')
+}
+
+/**
+ * Secondary line under a localized install failure: the Host's own `done.message`.
+ *
+ * Only known codes get one — an unknown code already renders the Host message as the
+ * primary text, so repeating it would say the same thing twice. A transport failure
+ * carries no Host message and therefore no secondary line.
+ * @param failure - the coded failure.
+ * @returns the Host message to show underneath, or null when there is none.
+ */
+function installHostMessageText(failure: InstallFailure): string | null {
+  if (failure.hostMessage === undefined || failure.hostMessage === '') return null
+  return INSTALL_ERROR_KEYS[failure.code] === undefined ? null : failure.hostMessage
 }
 
 

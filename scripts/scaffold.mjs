@@ -2,10 +2,13 @@
 /**
  * Scaffold a new plugin from this starter.
  *
- * Two shapes, one command:
+ * Five templates, one command:
  *
  *   node scripts/scaffold.mjs ../my-plugin --name @me/my-plugin
  *   node scripts/scaffold.mjs ../my-daemon  --name @me/my-daemon --host-only
+ *   node scripts/scaffold.mjs ../my-command --name @me/my-command --template command
+ *   node scripts/scaffold.mjs ../my-tool    --name @me/my-tool    --template tool
+ *   node scripts/scaffold.mjs ../my-notes   --name @me/my-notes   --template panel
  *
  * What it guarantees (the acceptance checks in ROADMAP.md):
  * - every identity string that must agree is rewritten: the npm name, the client
@@ -18,6 +21,20 @@
  *   (`--screenshots` opts back into the images);
  * - `--host-only` produces a package with no browser half at all (no `src/client`,
  *   no `dsh.client`, no client build) plus a Host smoke check;
+ * - `--template command|tool` produces a clean Host-only package from
+ *   `scripts/templates/`: one Host entry (`apply`, `inject`, `name`), one behavior test,
+ *   an identity guard, README/locale metadata and the build/quality scripts — with no
+ *   starter demo, Remote service, install pipeline or generator left in it. The command
+ *   or tool name is derived from the package name (`commandName` / `toolName`);
+ * - `--template panel` produces a clean Host + browser package from
+ *   `scripts/templates/{panel-shared,panel}/`: one Host Remote service with a
+ *   Config-driven greeting, one right-sidebar tab calling it, a DOM test, a client
+ *   bundle smoke check, and the same build/quality scaffolding as the other clean
+ *   templates. Its tab kind, composition row id and exported plugin name are the
+ *   `plugin-`-prefixed package-name slug (`panelKind`) — so a package named `guide`
+ *   becomes `plugin-guide` and can never take over a shipped sidebar kind — its Typert
+ *   namespace the camelCase identifier (`identifierName`, prototype-safe), and its
+ *   bundle id the full package name;
  * - `--verify` runs install + test + build + smoke inside the generated directory, so
  *   "it generated" is never mistaken for "it works".
  *
@@ -28,13 +45,22 @@
 import { execFile } from 'node:child_process'
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..')
+
+/** The shapes the generator can produce; mirrors `PLUGIN_TEMPLATES` in `src/shared.ts`. */
+const PLUGIN_TEMPLATES = ['full', 'host-only', 'command', 'tool', 'panel']
+
+/** Templates assembled from `scripts/templates/` as clean packages (`panel` adds a browser half). */
+const CLEAN_TEMPLATES = new Set(['command', 'tool', 'panel'])
+
+/** Where the clean-template sources live, relative to this script. */
+const TEMPLATES_DIR = resolve(HERE, 'templates')
 
 /** Directory names that never travel into a generated package. */
 const EXCLUDED_DIRS = new Set(['node_modules', 'lib', 'coverage', '.git', '.turbo', 'tmp'])
@@ -152,6 +178,7 @@ const STARTER_SECTIONS = [
 /** File-tree lines that describe the starter's own generator. */
 const STARTER_TREE_LINES = [
   /^scripts\/scaffold\.mjs.*\n/mu,
+  /^scripts\/templates\/.*\n/mu,
 ]
 
 /** File-tree lines for the template's screenshots; gone when the images are. */
@@ -182,6 +209,13 @@ function parseArgs(argv) {
     if (token === '--verify') { options.verify = true; continue }
     if (token === '--host-only') { options.hostOnly = true; continue }
     if (token === '--screenshots') { options.screenshots = true; continue }
+    if (token === '--template') {
+      options.template = argv[++index]
+      if (options.template === undefined || options.template.startsWith('-')) {
+        throw new Error(`--template needs a value (${PLUGIN_TEMPLATES.join(', ')})`)
+      }
+      continue
+    }
     if (token === '--name') { options.name = argv[++index]; continue }
     if (token === '--title') { options.title = argv[++index]; continue }
     if (token === '--out') { options.out = argv[++index]; continue }
@@ -190,7 +224,16 @@ function parseArgs(argv) {
     if (options.out === undefined) options.out = token
     else throw new Error(`unexpected argument: ${token}`)
   }
+  if (options.template !== undefined && !PLUGIN_TEMPLATES.includes(options.template)) {
+    throw new Error(`"${options.template}" is not a valid template (expected one of: ${PLUGIN_TEMPLATES.join(', ')})`)
+  }
   return options
+}
+
+/** The resolved template: an explicit `--template` wins over the legacy `--host-only` flag. */
+function resolveTemplate(options) {
+  if (options.template !== undefined) return options.template
+  return options.hostOnly ? 'host-only' : 'full'
 }
 
 /** npm-acceptable package name: optional scope, lowercase, no spaces. */
@@ -252,6 +295,9 @@ async function rewrite(file, from, to) {
  * not the plugin being generated, so they are dropped from the copy.
  */
 const STARTER_ONLY_FILES = ['scripts/scaffold.mjs', 'test/scaffold.test.ts', 'screenshots.json']
+
+/** Starter-only directories: the clean-template sources never travel into a copy. */
+const STARTER_ONLY_DIRS = ['scripts/templates']
 
 /** The source package's tab kind, which is also its composition row id. */
 async function readSourceSlug(dir) {
@@ -339,7 +385,11 @@ function replaceTitleTokens(text, tokens, title) {
     // `/starter` is a command name and `remote.starter` a service key: the display
     // title must not swallow them, so a preceding `/`, `.` or `@` blocks the match.
     // A trailing `-` matters too: `starter-only` is a role, not the plugin's name.
-    out = out.replace(new RegExp(`(?<![/@.\\w-])${escapeRe(token)}(?![-\\w])`, 'giu'), title)
+    // Callback replacement, not a replacement string: a title may contain `$&`, `$1`
+    // or a `$` + backtick sequence — in a replacement string those are substitution
+    // patterns and would corrupt the generated file instead of writing the title
+    // literally.
+    out = out.replace(new RegExp(`(?<![/@.\\w-])${escapeRe(token)}(?![-\\w])`, 'giu'), () => title)
   }
   return out
 }
@@ -362,7 +412,10 @@ async function rewriteDisplayIdentity(dir, { title, command, hostOnly }) {
     let text = await readFile(dictionary, 'utf8')
     for (const key of DISPLAY_TITLE_KEYS) {
       const pattern = new RegExp(`('${escapeRe(key)}':\\s*)'(?:[^'\\\\]|\\\\.)*'`, 'gu')
-      text = text.replace(pattern, `$1'${escapeLiteral(title)}'`)
+      // Callback replacement: a title is a display string, so it may contain `$&` or
+      // `$1`; as a replacement string those patterns would rewrite the generated
+      // literal instead of being written into it.
+      text = text.replace(pattern, (_match, prefix) => `${prefix}'${escapeLiteral(title)}'`)
     }
     for (const values of prose.values()) {
       for (const value of values) {
@@ -494,8 +547,12 @@ async function trimGeneratedReadme(dir, { screenshots }) {
 /**
  * The template's README describes the panel as five steps with a generator. A generated
  * package loses the generator (`STARTER_ONLY_FILES`), so step 05 disappears with it and
- * any sentence that promises it would be false. The host-only shape has a larger,
- * separate rewrite in `makeHostOnly`.
+ * any sentence that promises it — or the install controls that live inside it — would
+ * be false. The host-only shape has a larger, separate rewrite in `makeHostOnly`; this
+ * pass runs for every shape to drop the remaining generator/install claims: the install
+ * and stream example (a generated panel never renders the install step), the rule about
+ * it, `--screenshots` image notes about 0.9.0 controls, and the panel line in the file
+ * tree.
  *
  * @param dir - the generated package.
  */
@@ -504,13 +561,40 @@ async function trimGeneratedClaims(dir) {
     'README.md': [
       // The generator capability belongs to the template, not to a generated package.
       [/^- \*\*A new plugin from the panel, without leaving DSH\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+      // The install flow lives inside step 05, which a generated package hides.
+      [/for the `watch` probe and the `install` pipeline\./u, 'for the `watch` probe.'],
+      // The template-generation cases are starter-only, like the generator itself.
+      [/, install pipeline, template generation, compat probe/u, ', install pipeline, compat probe'],
       [/in five numbered steps:/u, 'in four numbered steps:'],
-      [/ and step 05 generates a brand-new plugin without leaving DSH:/u, ':'],
+      [/, and step 05 generates a brand-new plugin and installs it into the\s+running profile with one click:/u, '.'],
+      // `--screenshots` keeps the template's screenshot prose; the 0.9.0–0.11.0 notes and
+      // the un-re-shot paragraph name controls a generated package does not have.
+      [/ None of these images was re-shot for 0\.9\.0, 0\.10\.0 or 0\.11\.0, so none shows the in-panel\s+install controls or the template cards in the last step\./u, ''],
+      [/ It predates 0\.9\.0, 0\.10\.0 and 0\.11\.0:[\s\S]*?no fresh capture was taken for any of these\s+releases\./u, ''],
+      [/\nNo image here has been re-shot for 0\.9\.0, 0\.10\.0 or 0\.11\.0[\s\S]*?(?=\nThey are kept as layout illustrations)/u, ''],
+      // A generated package's panel never renders the install step: the install/stream
+      // example and the rule describing it would point at UI the reader cannot find.
+      [/\nTwo streams ship as references:[\s\S]*?touch no real profile\.\n/u, ''],
+      [/\n14\. \*\*A long-running stream reports progress[\s\S]*?assumed from the install call\.\n/u, '\n'],
+      // The tree describes what the generated panel shows: generator and install are
+      // hidden here, so only the snapshot and probe remain.
+      [/^  client\/panel\.tsx\s+snapshot \+ probe \+ generator \+ install \(DOM tested\)$/mu,
+        '  client/panel.tsx    snapshot + probe (DOM tested)'],
     ],
     'README.zh.md': [
       [/^- \*\*不离开 DSH 就能生成下一个插件\*\*[\s\S]*?(?=\n- |\n\n)/mu, ''],
+      [/\(`watch` 探针、`install` 安装流水线\)/u, '(`watch` 探针)'],
+      [/、安装流水线、模板生成、兼容探测/u, '、安装流水线、兼容探测'],
       [/五步按顺序排好/u, '四步按顺序排好'],
-      [/第 05 步不离开 DSH 就能生成一个新插件:/u, ''],
+      [/第 05 步不离开 DSH 就能生成一个新插件,并一键装进\s*正在运行的 profile:/u, ''],
+      [/这些图都没有为 0\.9\.0、\s*0\.10\.0 或 0\.11\.0 重拍，所以也都没有画面板内安装控件或最后一步的模板卡片。/u, ''],
+      [/这张图早于 0\.9\.0、0\.10\.0 与 0\.11\.0：[\s\S]*?这几版都没有重拍。/u, ''],
+      [/[，,]也没有一张\s*画出了 0\.9\.0 的安装控件或 0\.10\.0\/0\.11\.0 的模板卡片/u, ''],
+      [/\n没有一张图是为 0\.9\.0、0\.10\.0 或 0\.11\.0 重拍的[\s\S]*?(?=\n它们只作版式示意)/u, ''],
+      [/\n模板自带两条流作参考:[\s\S]*?不碰真实 profile。\n/u, ''],
+      [/\n14\. \*\*长流程的流把进度报成事件[\s\S]*?而不是假设装上调用\s*返回了就生效。\n/u, '\n'],
+      [/^  client\/panel\.tsx\s+Host 快照 \+ 可取消探针 \+ 生成 \+ 安装\(DOM 测试\)$/mu,
+        '  client/panel.tsx    Host 快照 + 可取消探针(DOM 测试)'],
     ],
   }
   for (const [file, replacements] of Object.entries(rules)) {
@@ -526,18 +610,29 @@ async function trimGeneratedClaims(dir) {
  * The package name without `@`, with the scope folded in: `@acme/todo-panel` →
  * `acme-todo-panel`, `todo-panel` → `todo-panel`.
  *
- * The scope has to participate: `@a/todo-panel` and `@b/todo.panel` both reduce to
- * `todo-panel`/`todo.panel`, and two plugins that share a Remote namespace or a slash
- * command collide at runtime.
+ * The scope has to participate: without it, `@a/todo-panel` and `@b/todo.panel` would
+ * both reduce to `todo-panel`/`todo.panel`, so two plugins could claim the same Remote
+ * namespace or slash command and collide at runtime.
  */
 function qualifiedName(name) {
   return name.replace(/^@/u, '').replace(/\//u, '-').toLowerCase()
 }
 
 /**
+ * Names a derived Remote namespace must never take. `remote.<namespace>` is read off an
+ * object, and an own key of `Object.prototype` (`constructor`, `toString`, `__proto__`,
+ * …) would let a prototype member stand in for a mounted face. `prototype` is included
+ * too: it is the name a plugin author expects to be reserved, and a package called
+ * `prototype` should not produce `remote.prototype` either.
+ */
+const PROTO_NAMES = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype)])
+
+/**
  * A camelCase identifier from a package name: `@acme/todo-panel` → `acmeTodoPanel`.
  * The Remote namespace has to be a plain identifier, because the client reaches it as
- * `ctx.remote.<namespace>`.
+ * `ctx.remote.<namespace>`. A name that would be an `Object.prototype` member (or start
+ * with a digit) gets a `p` prefix — `--name constructor` → `pconstructor` — so the
+ * namespace can never resolve an inherited property instead of the mounted face.
  */
 function identifierName(name) {
   const words = qualifiedName(name).split(/[^A-Za-z0-9]+/u).filter((word) => word.length > 0)
@@ -546,7 +641,63 @@ function identifierName(name) {
       ? word.toLowerCase()
       : `${word[0].toUpperCase()}${word.slice(1).toLowerCase()}`))
     .join('')
-  return /^[A-Za-z]/u.test(joined) ? joined : `p${joined}`
+  return /^[A-Za-z]/u.test(joined) && !PROTO_NAMES.has(joined) ? joined : `p${joined}`
+}
+
+/**
+ * Derive the slash-command name (and clean-package row id) from a package name.
+ *
+ * The platform accepts `/^[a-z][a-z0-9_-]*$/` and treats command names as global, so the
+ * scope participates (`@a/echo` → `a-echo`), `.`/`~` become `_`/`-` (the only characters
+ * the pattern has no room for), a name that would start with a digit gets a `cmd-`
+ * prefix, and the result is capped so long names stay usable.
+ * @param name - npm package name.
+ * @returns a valid, scope-qualified command name.
+ */
+function commandName(name) {
+  let derived = qualifiedName(name)
+    .replace(/\./gu, '_')
+    .replace(/~/gu, '-')
+    .replace(/[^a-z0-9_-]/gu, '-')
+    .replace(/-{2,}/gu, '-')
+    .replace(/^[-_]+|[-_]+$/gu, '')
+  if (!/^[a-z]/u.test(derived)) derived = `cmd-${derived}`
+  return derived.slice(0, 48).replace(/[-_]+$/u, '')
+}
+
+/**
+ * Derive the panel template's tab kind, composition row id and exported plugin name:
+ * `plugin-<slug>`, where the slug is {@link commandName}.
+ *
+ * The `plugin-` prefix is load-bearing: a sidebar tab kind is a global registry key, so
+ * a package named `guide` (or `file`, …) would otherwise register kind `guide` and take
+ * over a shipped sidebar page. With the prefix it becomes `plugin-guide`. The Remote
+ * namespace is not prefixed: it stays the camelCase identifier from
+ * {@link identifierName}, so `remote.<namespace>` reads the same as before.
+ * @param name - npm package name.
+ * @returns the `plugin-`-prefixed, command-safe tab kind / row id / plugin name.
+ */
+function panelKind(name) {
+  return `plugin-${commandName(name)}`
+}
+
+/**
+ * Derive the Agent tool name (and clean-package row id) from a package name.
+ *
+ * Agent tool names are model-facing snake_case identifiers; the scope participates
+ * (`@a/echo` → `a_echo`) so different plugins cannot claim the same tool name. A name
+ * that would start with a digit gets a `t_` prefix, and the reserved PTC program-entry
+ * name `run_code` is never claimed.
+ * @param name - npm package name.
+ * @returns a valid, scope-qualified tool name.
+ */
+function toolName(name) {
+  let derived = qualifiedName(name)
+    .replace(/[^a-z0-9]+/gu, '_')
+    .replace(/^_+|_+$/gu, '')
+  if (!/^[a-z]/u.test(derived)) derived = `t_${derived}`
+  derived = derived.slice(0, 60).replace(/_+$/u, '')
+  return derived === 'run_code' ? 'plugin_run_code' : derived
 }
 
 /** Read the source namespace and command name from `src/shared.ts`. */
@@ -759,6 +910,18 @@ async function editJson(file, mutate) {
 async function makeHostOnly(dir, { name, title }) {
   for (const path of HOST_ONLY_REMOVE) await rm(resolve(dir, path), { recursive: true, force: true })
 
+  // The starter's lockfile also describes the browser-half dependencies removed below.
+  // Keeping it makes `pnpm install --frozen-lockfile` fail in the generated package's CI
+  // (`ERR_PNPM_OUTDATED_LOCKFILE`), so the lockfile goes and the workflows stop requiring
+  // one until the first local install writes the new one.
+  await rm(resolve(dir, 'pnpm-lock.yaml'), { force: true })
+  for (const workflow of ['ci.yml', 'publish.yml']) {
+    const file = resolve(dir, '.github', 'workflows', workflow)
+    if (!existsSync(file)) continue
+    const body = await readFile(file, 'utf8')
+    await writeFile(file, body.replaceAll('pnpm install --frozen-lockfile', 'pnpm install --no-frozen-lockfile'))
+  }
+
   await editJson(resolve(dir, 'package.json'), (manifest) => {
     delete manifest.dsh.client
     delete manifest.exports['./client']
@@ -795,8 +958,9 @@ src/
   host/config.ts      live settings reads (volatile getters)
   host/remote.ts      Typert Remote service
   host/request.ts     dependency-free request validation (unit tested)
+  host/install.ts     install pipeline: deps → build → register → verify
   shared.ts           names + wire types
-test/                 unit cases (request, config, host service, assembly)
+test/                 unit cases (request, config, host service, install pipeline, assembly)
 locale/{en,zh}.json   Plugin Manager title/description
 icon.svg              exported as ./icon
 scripts/smoke-host.mjs
@@ -810,6 +974,124 @@ tsdown.config.ts      host (ESM) build
     text = text.replace(/^(# [^\n]*\n\n)/u, `$1${banner}`)
     await writeFile(path, text)
   }
+}
+
+/**
+ * Generic files a clean package takes from this repository unchanged: the MIT license
+ * (attribution kept), the family icon, ignore rules and the declaration build config.
+ * The lockfile is deliberately not copied: the repository's lockfile describes the
+ * starter's dependencies, while a clean package resolves its own tree on the first
+ * `pnpm install` (which `--verify` runs).
+ */
+const CLEAN_BASE_FILES = [
+  'LICENSE',
+  'icon.svg',
+  '.gitignore',
+  'tsconfig.build.json',
+]
+
+/**
+ * Copy every file of `from` into `to`, keeping relative paths. Later calls overwrite
+ * earlier ones, so the shared overlay is copied before the template's own files.
+ * @param from - source directory.
+ * @param to - destination directory.
+ */
+async function overlayTree(from, to) {
+  for (const file of await listFiles(from)) {
+    const target = join(to, relative(from, file))
+    await mkdir(dirname(target), { recursive: true })
+    await cp(file, target)
+  }
+}
+
+/**
+ * Substitute the template placeholders in one file.
+ *
+ * `{{PACKAGE_NAME}}`, `{{DERIVED_NAME}}`, `{{SLUG}}` and `{{NAMESPACE}}` are ASCII
+ * npm/command/tool/identifier names, safe in every format. `{{TITLE}}` is a display
+ * string, so inside a `.json` file it is JSON-escaped: a title containing a quote or
+ * backslash cannot break the manifest or a locale document. `{{TITLE_LITERAL}}` emits a
+ * complete literal — a single-quoted TS/JS string or a JSON string — for the places
+ * (the client dictionaries) where the title sits inside source code and needs quoting.
+ * @param file - destination path; its extension picks the title escaping.
+ * @param text - template text.
+ * @param values - placeholder values, keyed without braces.
+ * @returns the substituted text.
+ */
+function renderTemplate(file, text, values) {
+  // The lookbehind keeps GitHub Actions expressions (`${{ ... }}`) out of the sweep.
+  return text.replace(/(?<!\$)\{\{([A-Z_]+)\}\}/gu, (match, key) => {
+    if (key === 'TITLE_LITERAL') {
+      if (!Object.hasOwn(values, 'TITLE')) throw new Error(`${file} uses ${match} without a TITLE value`)
+      const title = values.TITLE
+      if (file.endsWith('.json')) return JSON.stringify(title)
+      // A single-quoted TS/JS string literal: escape backslashes first, then quotes.
+      return `'${title.replace(/\\/gu, '\\\\').replace(/'/gu, "\\'")}'`
+    }
+    if (!Object.hasOwn(values, key)) throw new Error(`${file} has an unknown placeholder ${match}`)
+    const value = values[key]
+    if (key !== 'TITLE') return value
+    if (file.endsWith('.json')) return JSON.stringify(value).slice(1, -1)
+    // The clean templates put the title in a JSDoc block: an unescaped `*/` would close
+    // the comment early and leave uncompilable TypeScript behind.
+    if (/\.tsx?$/u.test(file)) return value.replace(/\*\//gu, '*\\/')
+    return value
+  })
+}
+
+/**
+ * Generate one of the clean templates: `command` and `tool` (Host-only) or `panel`
+ * (Host + browser).
+ *
+ * A clean package is assembled from scratch rather than copied and trimmed: generic
+ * files come from the repository, clean scaffolding from `scripts/templates/shared/`,
+ * the panel's Host + browser scaffolding from `scripts/templates/panel-shared/`, and
+ * the template's own files from `scripts/templates/<template>/`. Later overlays win, so
+ * `panel-shared` replaces the Host-only build/test pieces with the two-bundle ones and
+ * `panel` replaces `shared`'s identity test with its own. That is what keeps the
+ * starter's demo, Remote service, install pipeline and generator out: they are never
+ * copied in.
+ *
+ * Derived names: `command` and `tool` use their single registered name
+ * ({@link commandName} / {@link toolName}); `panel` uses the `plugin-`-prefixed slug
+ * ({@link panelKind}) for its tab kind, composition row id and exported plugin name, and
+ * the prototype-safe camelCase identifier ({@link identifierName}) for its Typert
+ * namespace.
+ * @param out - empty destination directory.
+ * @param options - template id, npm name and display title.
+ * @returns the derived name, the namespace for `panel`, and the files whose placeholders
+ *   were actually written (for the identity log).
+ */
+async function generateClean(out, { template, name, title }) {
+  const derived = template === 'panel'
+    ? panelKind(name)
+    : template === 'tool' ? toolName(name) : commandName(name)
+  const namespace = template === 'panel' ? identifierName(name) : undefined
+  for (const file of CLEAN_BASE_FILES) {
+    const target = resolve(out, file)
+    await mkdir(dirname(target), { recursive: true })
+    await cp(resolve(ROOT, file), target)
+  }
+  const layers = template === 'panel' ? ['shared', 'panel-shared', 'panel'] : ['shared', template]
+  for (const layer of layers) await overlayTree(resolve(TEMPLATES_DIR, layer), out)
+
+  const values = template === 'panel'
+    ? { PACKAGE_NAME: name, TITLE: title, SLUG: derived, NAMESPACE: namespace }
+    : { PACKAGE_NAME: name, TITLE: title, DERIVED_NAME: derived }
+  /** Files whose placeholders this run replaced; `renderTemplate` may leave a file
+   * untouched when its `{{` is JSX/CSS syntax rather than a placeholder. */
+  const written = []
+  for (const file of await listFiles(out)) {
+    if (!TEXT_EXTENSIONS.some((extension) => file.endsWith(extension))) continue
+    const before = await readFile(file, 'utf8')
+    if (!before.includes('{{')) continue
+    const after = renderTemplate(file, before, values)
+    if (after === before) continue
+    await writeFile(file, after)
+    written.push(relative(out, file))
+  }
+  await scrubOrigin(out)
+  return { derived, namespace, written: written.sort() }
 }
 
 /** Run the generated package's own checks. */
@@ -832,18 +1114,29 @@ async function verify(dir) {
 async function main() {
   const options = parseArgs(process.argv.slice(2))
   if (options.help || options.name === undefined || options.out === undefined) {
-    console.log(`Usage: node scripts/scaffold.mjs <out-dir> --name @scope/name [--title "Display title"] [--host-only] [--screenshots] [--verify]
+    console.log(`Usage: node scripts/scaffold.mjs <out-dir> --name @scope/name [--title "Display title"] [--template full|host-only|command|tool|panel] [--screenshots] [--verify]
 
   <out-dir>        empty or nonexistent directory to generate into
-  --name           the new npm package name (also drives the locale namespace and tab kind)
-  --title          human title written into the Plugin Manager metadata and every locale label
+  --name           the new npm package name (drives the Remote namespace and derived
+                   command/tool names; for panel, the plugin-prefixed tab kind and row id)
+  --title          human title written into the Plugin Manager metadata and the README
                    (default: the bare package name)
-  --host-only      generate a Host-only plugin: no src/client, no dsh.client, no client build
+  --template       full (default)  the teaching starter with a browser half
+                   host-only       the teaching starter's Host half only
+                   command         clean Host-only plugin registering one slash command
+                   tool            clean Host-only plugin registering one Agent tool
+                   panel           clean Host + browser plugin: one plugin-prefixed sidebar tab calling a Host Remote method
+  --host-only      legacy alias for --template host-only (an explicit --template wins)
   --screenshots    keep the template's docs/images and the README section that embeds them;
-                   off by default, because those pictures show the template's own tab
+                   full template only, off by default (the pictures show the template's own tab)
   --verify         run pnpm install/test/typecheck/build/smoke in the generated directory`)
     process.exit(options.help ? 0 : 1)
   }
+
+  const template = resolveTemplate(options)
+  const clean = CLEAN_TEMPLATES.has(template)
+  const hostOnly = template === 'host-only'
+  if (clean && options.screenshots) throw new Error('--screenshots only applies to the full template')
 
   const out = resolve(options.out)
   assertValidName(options.name)
@@ -862,56 +1155,73 @@ async function main() {
     if (entries.length > 0) throw new Error(`${out} is not empty`)
   }
 
-  await mkdir(out, { recursive: true })
-  await cp(ROOT, out, {
-    recursive: true,
-    filter: (source) => {
-      const name = source.slice(source.lastIndexOf('/') + 1)
-      return !EXCLUDED_DIRS.has(name) && !EXCLUDED_FILES.has(name)
-    },
-  })
+  if (clean) {
+    // Clean templates are assembled from `scripts/templates/` rather than copied and
+    // trimmed: none of the starter's identity rewriting applies to them.
+    const { derived, namespace, written } = await generateClean(out, { template, name: options.name, title })
+    console.log(`generated ${options.name} in ${out}`)
+    console.log(`  template: ${template} (clean ${template === 'panel' ? 'Host + browser' : 'Host-only'} plugin)`)
+    console.log(`  title: ${title}`)
+    if (template === 'panel') console.log(`  derived slug: ${derived} / namespace: ${namespace}`)
+    else console.log(`  derived ${template === 'command' ? 'command' : 'Agent tool'} name: ${derived}`)
+    // Count and list the files whose placeholders were really written, not a fixed
+    // hand-maintained subset: package.json, tsdown.config.ts and the tests are identity
+    // carriers too, and a stale count is a lie in the first output a user reads.
+    console.log(`  identity written in ${written.length} file(s): ${written.join(', ')}`)
+  } else {
+    await mkdir(out, { recursive: true })
+    await cp(ROOT, out, {
+      recursive: true,
+      filter: (source) => {
+        const name = source.slice(source.lastIndexOf('/') + 1)
+        return !EXCLUDED_DIRS.has(name) && !EXCLUDED_FILES.has(name)
+      },
+    })
 
-  for (const path of STARTER_ONLY_FILES) await rm(resolve(out, path), { force: true })
+    for (const path of STARTER_ONLY_FILES) await rm(resolve(out, path), { force: true })
+    for (const path of STARTER_ONLY_DIRS) await rm(resolve(out, path), { recursive: true, force: true })
 
-  const rewritten = await rewriteIdentity(out, { from: current, to: options.name })
+    const rewritten = await rewriteIdentity(out, { from: current, to: options.name })
 
-  // The Remote namespace and the slash command travel with the package: two plugins
-  // generated from this template must not both answer as `remote.starter` / `/starter`.
-  const source = await readSourceNamespace(ROOT)
-  const namespace = identifierName(options.name)
-  const command = qualifiedName(options.name)
-  const names = await rewriteNamespace(out, { from: source.namespace, to: namespace, command })
+    // The Remote namespace and the slash command travel with the package: two plugins
+    // generated from this template must not both answer as `remote.starter` / `/starter`.
+    const source = await readSourceNamespace(ROOT)
+    const namespace = identifierName(options.name)
+    const command = qualifiedName(options.name)
+    const names = await rewriteNamespace(out, { from: source.namespace, to: namespace, command })
 
-  // A generated package must not point at the starter's repository, and must not keep
-  // a script whose file did not travel.
-  await editJson(resolve(out, 'package.json'), (manifest) => {
-    delete manifest.repository
-    delete manifest.homepage
-    delete manifest.bugs
-    delete manifest.scripts?.scaffold
-    manifest.description = options.hostOnly
-      ? `${title} — Host-only DSH plugin (no browser half).`
-      : `${title} — DSH plugin built from the starter template.`
-  })
+    // A generated package must not point at the starter's repository, and must not keep
+    // a script whose file did not travel.
+    await editJson(resolve(out, 'package.json'), (manifest) => {
+      delete manifest.repository
+      delete manifest.homepage
+      delete manifest.bugs
+      delete manifest.scripts?.scaffold
+      manifest.description = hostOnly
+        ? `${title} — Host-only DSH plugin (no browser half).`
+        : `${title} — DSH plugin built from the starter template.`
+    })
 
-  await scrubOrigin(out)
-  await dropStarterDocs(out)
-  if (options.hostOnly) await makeHostOnly(out, { name: options.name, title })
-  else if (!options.screenshots) await stripScreenshots(out)
-  await trimGeneratedReadme(out, { screenshots: !options.hostOnly && options.screenshots })
-  // The README claims about step 05 and the generator are false in every generated
-  // shape; the host-only pass above already rewrote its own, larger set of claims.
-  if (!options.hostOnly) await trimGeneratedClaims(out)
-  const display = await rewriteDisplayIdentity(out, { title, command, hostOnly: options.hostOnly })
+    await scrubOrigin(out)
+    await dropStarterDocs(out)
+    if (hostOnly) await makeHostOnly(out, { name: options.name, title })
+    else if (!options.screenshots) await stripScreenshots(out)
+    await trimGeneratedReadme(out, { screenshots: !hostOnly && options.screenshots })
+    // The README claims about step 05, the generator and the install step are false in
+    // every generated shape; the host-only pass above already rewrote its own, larger set
+    // of claims, and this pass drops what remains common to all shapes.
+    await trimGeneratedClaims(out)
+    const display = await rewriteDisplayIdentity(out, { title, command, hostOnly })
 
-  const touched = [...rewritten.keys()].sort()
-  console.log(`generated ${options.name} in ${out}`)
-  console.log(`  shape: ${options.hostOnly ? 'host-only' : 'host + browser'}${options.screenshots && !options.hostOnly ? ' (template screenshots kept)' : ''}`)
-  console.log(`  title: ${title}`)
-  console.log(`  identity rewritten in ${touched.length} file(s): ${touched.join(', ')}`)
-  console.log(`  display identity written in ${display.length} file(s): ${display.join(', ')}`)
-  console.log(`  service identity: remote.${namespace} / /${command} (${names.length} file(s))`)
-  console.log(`  screenshots: ${options.hostOnly || options.screenshots ? (options.hostOnly ? 'removed (host-only)' : 'kept') : 'removed'}`)
+    const touched = [...rewritten.keys()].sort()
+    console.log(`generated ${options.name} in ${out}`)
+    console.log(`  template: ${template}${hostOnly ? '' : ' (host + browser)'}${options.screenshots && !hostOnly ? ' (template screenshots kept)' : ''}`)
+    console.log(`  title: ${title}`)
+    console.log(`  identity rewritten in ${touched.length} file(s): ${touched.join(', ')}`)
+    console.log(`  display identity written in ${display.length} file(s): ${display.join(', ')}`)
+    console.log(`  service identity: remote.${namespace} / /${command} (${names.length} file(s))`)
+    console.log(`  screenshots: ${hostOnly || options.screenshots ? (hostOnly ? 'removed (host-only)' : 'kept') : 'removed'}`)
+  }
 
   if (options.verify) {
     console.log('verifying:')

@@ -1,5 +1,311 @@
 # Changelog
 
+## [0.11.1] - 2026-12-25
+
+**适配 DSH 0.3.0-rc.5。** 仓库与五个模板的 `@deepseek-ai/dsh-*` 平台依赖从 0.3.0-rc.4 对齐到
+0.3.0-rc.5;`engines.dsh` 范围不变(已接受 rc.5);按实际发布包核对 rc.4→rc.5 的 API、槽位与
+Remote 面,所用平台包除 `package.json` 外逐字节一致,无需源码改动;依赖安装、构建、类型检查与
+完整测试通过。
+
+### 变更 Changed
+
+- **平台依赖对齐 DSH 0.3.0-rc.5** — 根包 devDependencies 的 `dsh-client-ui-commands` /
+  `dsh-client-ui-sidebar-right` / `dsh-typert-protocol` 与干净模板的 `dsh-commands` /
+  `dsh-tools` / `dsh-client-ui-sidebar-right` / `dsh-typert-protocol` 全部从 `0.3.0-rc.4`
+  升级到 `0.3.0-rc.5`;`pnpm-lock.yaml` 重新解析并实际安装 rc.5;`@deepseek-ai/cordis` 保持
+  `~4.2.1`(rc.5 的 DSH 包仍声明该 peer),`@deepseek-ai/schemastery` 保持 `^3.19.0`。
+- **engines 核对** — `engines.dsh` 仍是 `>=0.3.0-rc.1 <0.4.0-0`:semver 实测接受 `0.3.0-rc.5`
+  (同一 `0.3.0` 元组内的 prerelease),并继续拒绝 `0.4.0-0` / `0.4.0-alpha.1`;根包与三个干净
+  模板保持同一范围,未改动。
+- **rc.4→rc.5 变更面核对** — 对比 npm 发布包:本仓库使用的 `dsh-typert-protocol`、
+  `dsh-client-ui-commands`、`dsh-client-ui-sidebar-right`、`dsh-commands`、`dsh-tools`,以及
+  `dsh-client-locale`、`dsh-client-ui-renderer` 与 CLI `@deepseek-ai/dsh`,除 `package.json`
+  的版本号与内部 pin 外全部文件逐字节一致;`sidebar.right.pane.tab` / `.title` 槽位、
+  `Remote` / `RemoteError` / `TypertRemoteService` 等 Remote 契约与 client 注入面均无变化;
+  官方说明里的 pwsh 参数兼容与后台状态显示不在本插件使用的面上。无需源码改动。
+- **CI 与当前状态文档钉线** — `.github/workflows/ci.yml` 的全局 CLI、`compat.yml` 的
+  `pinned` 腿、模板内置工作流与 `scripts/compat.mjs` 注释从 rc.4 升到 rc.5;README 双语与
+  ROADMAP 中「当前钉线 / 目标平台」的表述同步到 rc.5(0.11.0 与 0.8.5 的历史条目保持原样)。
+  模板 `identity.test.ts` 与 `test/scaffold.test.ts` 的版本断言改为 `0.3.0-rc.5`。
+
+### 验证 Verification
+
+- 在 `pnpm@11` 下实际安装 `0.3.0-rc.5`(更新 lockfile,`--frozen-lockfile` 复装通过);`pnpm build`、
+  `pnpm typecheck`、`pnpm test`(19 个文件 280 例)、`pnpm smoke`、`pnpm check:build` 全部通过;
+  `node scripts/preflight.mjs --skip-build` 在本机已装 CLI(0.3.0-rc.3)的一次性 `DSH_HOME` 上通过;
+  `node scripts/compat.mjs --dsh next --dry-run` 解析 `next → 0.3.0-rc.5`(cordis `~4.2.1`);
+  五个模板各生成一次并跑 `--verify`(install / test / typecheck / build / smoke)全部通过;`lib/` 已重新构建。
+
+## [0.11.0] - 2026-12-23
+
+**第五个模板:侧栏面板。** `--template panel` 生成干净的 Host + 浏览器插件——Host `Config` + 一元 `greet`
+Remote 方法,带 `plugin-` 前缀的右侧栏标签页 + 8 语言面板 + 手写 descriptor + DOM 与 apply 安全测试;第 05 步
+变成五张模板卡片;仓库自身的 DSH 钉线对齐到 0.3.0-rc.4;测试 270→280。
+
+### 新增 Added
+
+- **第五张模板卡片 `panel`** — `PLUGIN_TEMPLATES = ['full', 'host-only', 'command', 'tool', 'panel']`;
+  第 05 步渲染五张原生 radio 卡片(**侧栏面板 / Sidebar panel** 排最后,`panel.scaffold.template.panel` /
+  `.desc` 两条新词条进 8 本词典);请求仍发 `template`,旧 `hostOnly` 仍被接受,未知模板仍是
+  `template-invalid`;CLI 加 `--template panel`(`--host-only` 仍是旧别名,`--screenshots` 仍只属于 `full`)。
+- **干净面板模板 `panel`** — 由 `scripts/templates/shared/` + `scripts/templates/panel-shared/` +
+  `scripts/templates/panel/` 三层叠加组装(后层覆盖前层:`panel-shared` 把 Host-only 构建/测试件换成双 bundle
+  版本,`panel` 的 `identity.test.ts` 覆盖 `shared` 的那份);纯生成 39 个文件、7 个测试文件 42 个用例
+  (Host 5、Remote 6、身份 7、语言 5、样式 4、客户端 8、DOM 7);不带 starter demo、示例 Remote 方法、安装
+  流水线、`docs/`、ROADMAP/CHANGELOG、生成器,也不复制 `pnpm-lock.yaml`(CI/publish/compat 用
+  `--no-frozen-lockfile`)。`panel-shared` 提供:双 bundle `tsdown`(Host ESM + client CJS 闭包、CSS Modules
+  内联与热更新复用、标准装饰器降级、`neverBundle` 外置平台包)、双工程 `vitest`(node + jsdom,装饰器插件按
+  工程注册)、`smoke-client`(加载 `lib/client.js`、桩上下文 `apply()`、tab kind + Remote + CSS 热更新)、
+  `smoke-host`、`check-build`、`preflight`、`compat` 与三条 CI 工作流。
+- **Host 半区** — `src/index.ts`:`Config`(`greeting`,默认 `Hello`,`@deepseek-ai/schemastery`)+
+  `apply()` 注册 `GreetingService`;`src/host/remote.ts`:`@Remote greet({ name })` 返回 `{ message, at }`
+  (ISO 时间戳),校验请求对象/字符串类型/长度(名字 ≤60、问候前缀 ≤40、空白回退 `Hello`),响应 `signal`
+  取消,非法请求抛 `RemoteError('<namespace>/bad-request')`(如 `acmeNotes/bad-request`);导出
+  `name = TAB_KIND`。
+- **客户端半区** — `src/client/index.tsx`:`inject = ['slots', 'locale']`,8 语言词典按自己的命名空间注册,
+  keyed 槽位 `sidebar.right.pane.tab` + `.title`(key = `TAB_ID`,priority 0,经 `registerSlot()`),
+  `$mount(GREET_CONTRIBUTION)` 后用 `ctx.inject(['remote', 'remote.<namespace>'])` 等命名空间挂载,并以
+  `Object.hasOwn(remote, '<namespace>')` 只读 own property(继承成员不算已挂载),渲染错误边界 + `apply()`
+  try/catch;`panel.tsx`:输入、提交、加载、回复 live region(`role="status"` 始终渲染,不用 `:empty` 隐藏)、
+  失败 alert(`role="alert"`);`panel.module.css`:只用 `--dsw-alias-*` token、390px 窄栏换行、焦点环;
+  `remote.ts`:手写 `greet` descriptor、strict codec、`callGreet()`(no-remote / bad-response / Host 业务码
+  原样保留);`register-slot.ts`:显式 priority、`entries()` 预检、重复/占位跳过、清理;新增
+  `test/client.test.ts`(8 例)覆盖重复 apply、tab 类型/槽位注册抛错隔离、继承的 Remote 面不被采用、
+  teardown 释放全部注册。
+- **派生身份三分法** — `panel` 的 bundle id = 完整包名(客户端模块表键);标签页 kind、`cordis.patch.yml`
+  行 `id` 与导出 `name` = **`plugin-<slug>`**(`@acme/notes` → `plugin-acme-notes`;`@a/todo.panel` →
+  `plugin-a-todo_panel`;`2fa-notes` → `plugin-cmd-2fa-notes`;`guide` → `plugin-guide`;数字开头补 `cmd-`、
+  截 48);前缀是防劫持:`guide`/`file` 等是内置侧栏 kind,裸 slug 会顶替平台页面。Typert 命名空间 = camelCase
+  标识符,但对 `Object.prototype` 成员与 `prototype` 加 `p` 前缀(`@acme/notes` → `acmeNotes`;`@a/todo.panel`
+  → `aTodoPanel`;`2fa-notes` → `p2faNotes`;`constructor` → `pconstructor`;`guide` → `guide`),客户端以
+  `remote.<namespace>` 访问;`TAB_ID` 仍是包名。
+- **模板占位符扩充** — 新增 `{{SLUG}}`、`{{NAMESPACE}}`、`{{TITLE_LITERAL}}`;`TITLE_LITERAL` 在 TS/JS
+  里产出单引号字符串字面量(转义反斜杠与单引号)、在 `.json` 里产出 JSON 字符串;`{{TITLE}}` 落在 `.ts`/
+  `.tsx` 时把 `*/` 转义成 `*\/`(带 `*/` 的标题不会提前闭合 JSDoc);GitHub Actions 的 `${{ ... }}` 仍由
+  lookbehind 排除;`--template` 缺值错误列全五个模板。
+- **starter 面板 5 卡片** — 卡片由 `PLUGIN_TEMPLATES` 驱动,测试断言五张卡片的顺序与可选值;`panel` 请求在
+  wire 契约测试与 DOM 请求测试里都有覆盖。
+
+### 修复 Fixed
+
+- **panel tab kind 防劫持** — 标签 kind / 行 `id` / 导出 `name` 从裸 slug 改为 `plugin-<slug>`:名为 `guide`
+  的包现在是 `plugin-guide`,不会顶替内置引导页;`test/scaffold.test.ts` 与 `test/host-scaffold.test.ts` 分别
+  用真实生成器与假生成器覆盖;生成的 `test/identity.test.ts` 断言 kind 带 `plugin-` 前缀且不等于 `guide`。
+- **原型安全命名空间 + own-property 读取** — `identifierName` 对 `Object.prototype` 成员与 `prototype`
+  加 `p` 前缀(`constructor` → `pconstructor`),client 用 `Object.hasOwn(remote, '<namespace>')` 读取挂载面,
+  继承的原型成员按 `no-remote` 处理;`src/host/remote.ts` 的业务错误码同步为 `<namespace>/bad-request`;
+  生成的 `test/identity.test.ts` 断言命名空间不是原型成员,`test/client.test.ts` 覆盖继承面不被采用。
+- **live region 留在无障碍树里** — 面板的 `role="status"` 区域始终渲染(不再用 `.status:empty { display:none }`
+  在空闲时隐藏),`aria-live="polite"` / `aria-busy` 随加载变化;`test/style.test.ts` 增加「状态区域保持渲染」
+  用例;DOM 测试名从「按 Enter 提交」改为「提交表单、加载态与阻止重复发送」(与真实行为一致,不夸大键盘
+  支持)。
+- **`$&` / `$1` 标题替换 bug** — `rewriteDisplayIdentity` 与 clean 模板标题写入改用回调替换而非替换字符串:
+  标题含 `$&`、`$1` 时,full/host-only 的词典与 README 不再把匹配文本/捕获组插回来;panel 标题同时含引号、
+  `*/`、`$&`、`$1` 也能生成可编译的 `locales.ts` 与 JSDoc;补两条标题测试(`Ada's "notes" */ $& $1`、
+  `A $& B $1 C`)。
+- **日志与报错口径** — clean 模板的 `identity written in N file(s)` 改为统计真正写入占位符的文件并列出
+  文件名(不再写死 6 个);缺 `--template` 值的报错列出全部五个模板(含 `panel`),不再漏掉第五个模板。
+- **元数据描述与文档** — `locale/{en,zh}.json` 的 `meta.description` 改为描述五步面板、五张模板与一键安装;
+  README/ROADMAP/checklist 同步最终派生规则与计数。
+
+### 变更 Changed
+
+- **仓库自身对齐 DSH 0.3.0-rc.4** — `.github/workflows/ci.yml` 的全局 `dsh` CLI 与 `compat.yml` 的 pinned
+  腿从 rc.2 升到 rc.4,`scripts/compat.mjs` 注释同步;`@deepseek-ai/cordis` 的 dev/peer 依赖
+  `~4.2.0`→`~4.2.1`;`pnpm-lock.yaml` 随之更新;README/ROADMAP 的平台钉线口径统一到 rc.4。
+
+### 测试 Tests
+
+- **270 → 280**:`test/scaffold.test.ts` 16→22(+6:panel 干净包、panel 派生、panel 带引号标题;评审加固:
+  `guide` 防劫持、`constructor` 原型安全、full 模板 `$&`/`$1` 标题,缺 `--template` 报错与 `$&`/`*/` 断言并入
+  既有用例);`test/host-scaffold.test.ts` 20→23(+3:干净 panel 经 Host 桥、经 `StarterService.scaffold` 跑
+  panel、`guide` 前缀经 Host 桥);`test/dom/panel.test.tsx` 64→65(+1:发送 panel 模板请求;四卡片断言改为
+  五卡片);`test/locales.test.ts` key 清单同步 +2。
+- 生成包自计数:full 258(238 通过 + 20 跳过)、host-only 164(144 + 20);干净 panel 42 个用例(7 个文件:
+  Host 5、Remote 6、身份 7、语言 5、样式 4、客户端 8、DOM 7),纯生成 39 个文件。
+  `node scripts/scaffold.mjs <tmp> --name @acme/notes --template panel --verify`
+  (install/test/typecheck/build/smoke)与生成包内 `pnpm preflight` 通过(组合行 `plugin-acme-notes`);
+  `--name guide --template panel` 生成 `plugin-guide` 行、`REMOTE_NAMESPACE = 'guide'`;command/tool 模板
+  `--verify` 仍通过。
+- `test/docs.test.ts`、`test/metadata.test.ts`、`test/assembly.test.ts` 全绿。
+
+### 文档 Docs
+
+- README/README.zh:模板表 **侧栏面板** 行更新为 `plugin-<slug>` 的 kind/行 id、`<namespace>/bad-request`;
+  派生名段落重写 panel 规则与示例(`plugin-acme-notes`/`acmeNotes`、`plugin-a-todo_panel`/`aTodoPanel`、
+  `plugin-cmd-2fa-notes`/`p2faNotes`、`plugin-guide`/`guide`、`plugin-constructor`/`pconstructor`)并说明
+  `plugin-` 前缀与原型安全的原因;干净包段落更新 panel 为 7 个测试文件 42 例(含 `test/client.test.ts`
+  apply 安全套件);生成包计数 257/163/33→258/164/42;用例数 276→280;文件树、测试表与截图说明同步。
+- `docs/checklist.md` #44–#49 与 `docs/checklist.en.md` #24–#29 同步最终实现:panel 派生身份(#49/#29:
+  `plugin-` 前缀防劫持、原型安全命名空间、`Object.hasOwn` 读取、`<namespace>/bad-request`、`$&`/`$1` 与
+  `*/` 标题转义)、槽位/Remote/8 语言/apply 安全(#48/#28:去掉「Enter 提交」夸大、补 live region 与
+  own-property、`test/client.test.ts` 覆盖)、干净客户端构建(#47/#27:live region 不用 `:empty` 隐藏)与
+  #46/#26(缺 `--template` 报错列全五个模板)。
+- `docs/DETAIL.md` / `docs/DETAIL.zh.md` / `docs/preview.svg`:仍为五张模板卡片 + 安装阶段示意,图与替代
+  文字不含旧派生名/计数,本轮无需改动。
+- ROADMAP:基线 v0.11.0(待发布;npm `latest` 为 v0.8.5),0.11.0 行更新为最终派生规则(防劫持前缀、原型安全、
+  `<namespace>/bad-request`、7 文件 42 例、39 文件、full 258 / host-only 164、测试 270→280);capture 与视觉
+  回归顺延为 0.12/0.13;`package.json` 0.10.0→0.11.0。
+
+## [0.10.0] - 2026-12-23
+
+**模板库:同一个生成器现在产出四种插件。** 第 05 步换成四张模板卡片(`full` 带界面起步 / `host-only`
+纯后台起步 / `command` 斜杠命令 / `tool` Agent 工具);干净的命令/工具模板从 `scripts/templates/` 组装出
+独立 Host-only 包,不带 starter demo、Remote 服务、安装流水线与生成器;测试 255→270。
+
+### 新增 Added
+
+- **四张模板卡片** — `PLUGIN_TEMPLATES = ['full', 'host-only', 'command', 'tool']` 成为两半共用的 wire
+  常量;第 05 步用原生 radio 卡片渲染四张卡片(带界面起步 / 纯后台起步 / 斜杠命令 / Agent 工具,各带一行
+  说明),默认仍选 `full`;生成请求带 `template`,旧的 `hostOnly` 字段仍被接受(`template` 优先),未知模板
+  返回稳定错误码 `template-invalid`,面板把它本地化而不是显示生成器原始输出(含 Remote 错误信封形态)。
+- **生成器 CLI `--template`** — `--template full|host-only|command|tool`;`--host-only` 保留为
+  `--template host-only` 的旧别名,显式 `--template` 优先;`--screenshots` 只属于 `full` 模板,与干净模板
+  组合直接拒绝;未知模板在创建目标目录前拒绝。Host 桥(`src/host/scaffold.ts`)先解析模板再以
+  `--template <id>` 传给脚本(不再转发 `--host-only`);请求层拒绝时保留 `template-invalid` 与目标目录。
+- **干净模板 `command` / `tool`** — 不再「复制 starter 再裁剪」,而是由 `scripts/templates/shared/` +
+  `scripts/templates/<id>/` 叠加 `LICENSE`/`icon.svg`/`.gitignore`/`tsconfig.build.json` 组装:没有 starter
+  demo、`src/host`、`src/shared.ts`、Remote 服务、安装流水线、`docs/`、ROADMAP/CHANGELOG、生成器、模板源码
+  或浏览器半区,也不复制 `pnpm-lock.yaml`(首次 `pnpm install` 自己解析);保留 `build`/`test`/`typecheck`/
+  `smoke`/`check:build`/`compat`/`preflight` 与三条 CI 工作流,以及一个行为测试、一个身份守卫。
+- **`command` 模板** — `src/index.ts` 导出 `inject = ['commands']`、`COMMAND_NAME`、`name` 与 `apply`:
+  `ctx.effect(() => ctx.commands.register(...))` 注册一条斜杠命令,带输入回显文本(`/cmd hello` →
+  `Echo: hello`),空输入给问候;handler 返回 `CommandResult`;`cordis.patch.yml` 行 `id` 与导出 `name` 一致。
+- **`tool` 模板** — `src/index.ts` 导出 `inject = ['tools']`、`TOOL_NAME`、`name` 与 `apply`:
+  `ctx.effect(() => ctx.tools.register(defineTool({...})))`,用 `@deepseek-ai/dsh-tools` 的 `defineTool`
+  声明 `parameters { text }`、输出 schema `{ text, length }` 与 `render`(渲染成 `N characters: …`),
+  `execute` 返回 `{ text, length }`;参数校验与输出校验由 `defineTool` 完成。
+- **派生名唯一且合法** — 命令名:scope 参与(`@a/echo` → `a-echo`),`.`→`_`、`~`→`-`、其它非法字符→`-`、
+  数字开头补 `cmd-`、截到 48 字符;工具名:scope 参与(`@acme/word-count` → `acme_word_count`),非字母数字
+  折成 `_`、数字开头补 `t_`、截到 60 字符、保留的程序入口名 `run_code` → `plugin_run_code`。派生名同时
+  写进 `COMMAND_NAME`/`TOOL_NAME`、`name`(= 行 `id`)、`package.json`/locale 描述与两份 README。
+- **模板占位符替换** — `{{PACKAGE_NAME}}`、`{{TITLE}}`、`{{DERIVED_NAME}}`;`.json` 里的 `{{TITLE}}` 做
+  JSON 转义(带引号/反斜杠的标题不会写坏清单或 locale),GitHub Actions 的 `${{ ... }}` 由 lookbehind 排除。
+- **8 语言 +5 词条** — 3 张新模板卡片 4 条(`command`/`tool` 标题与说明)+ `template-invalid` 1 条;
+  八本词典 key 集保持一致。
+
+### 测试 Tests
+
+- **255 → 270**:`test/scaffold.test.ts` 10→16(+6:command 干净包、tool 干净包、派生名唯一/合法/保留名、
+  `--host-only` 旧别名与 `--template` 优先、未知模板与 `--screenshots` 拒绝、带引号标题不被写坏,以及
+  `expectCleanTemplate` 的「必须缺席/必须存在」清单与 starter 残留词表);`test/host-scaffold.test.ts`
+  16→20(+4:干净 command 经 Host 桥生成、模板参数解析与旧别名、`template-invalid` 在起进程前拒绝、
+  `StarterService.scaffold` 跑干净 tool);`test/dom/panel.test.tsx` 59→64(+5:四卡片与所选 `template`、
+  command/tool 请求、`template-invalid` 两种形态本地化、`PLUGIN_TEMPLATES` 编解码接受/拒绝);
+  `test/locales.test.ts` 的 key 清单同步 +5。
+- 生成包自计数:full 254(237 通过 + 17 跳过,无生成器可驱动)、host-only 161(144 + 17);干净模板分别
+  6 / 7 个用例且 README 不报用例数。两个干净模板真跑 `--verify`(install/test/typecheck/build/smoke)与
+  `pnpm preflight` 通过。
+- `test/docs.test.ts`、`test/metadata.test.ts`、`test/assembly.test.ts` 全绿。
+
+### 文档 Docs
+
+- README/README.zh:第 05 步改为四张模板卡片;新增模板表(四个模板各生成什么 + 先改哪里:命令 handler /
+  工具 `defineTool` 的 `parameters`/`render`/`execute`)、`--template` 用法与 `--host-only` 旧别名、
+  `--screenshots` 仅 full、派生名规则、干净包组成与平台包口径、生成包用例计数(full 254 / host-only 161 /
+  干净模板 6、7);用例数 255→270;文件树补 `scripts/templates/` 与 `test/` 新计数;测试表更新
+  `test/host-scaffold.test.ts`(生成包内部分跳过)与 `test/scaffold.test.ts`;截图如实标注未为 0.9.0/0.10.0
+  重拍。
+- `docs/DETAIL.md` / `docs/DETAIL.zh.md` / `docs/preview.svg`:最后一步示意图改为四张模板卡片 + 安装阶段,
+  替代文字同步。
+- `docs/checklist.md` 新增 #44–#46(43→46),`docs/checklist.en.md` 同步 #24–#26(23→26):干净模板的平台包
+  只做 devDependency 且保持外置、`inject` 服务名与 `ctx.effect` 清理;命令/工具派生名的唯一性、合法字符集、
+  数字开头前缀与 `run_code` 保留名;干净模板「组装而非裁剪」、`--template` 优先级、`--screenshots` 限制、
+  `template-invalid` 与 `--verify`/preflight 实证。
+- ROADMAP:基线升到 v0.10.0(待发布;npm `latest` 为 v0.8.5),已完成表补 0.10.0 行,截图捕获与视觉回归
+  顺延为 0.11/0.12;`package.json` 0.9.0→0.10.0。
+
+## [0.9.0] - 2026-12-23
+
+**一键可用闭环:生成插件后不用切到终端,面板里直接「安装到 DSH」。** 第 05 步改为两张模板卡片(带界面 /
+纯后台);生成成功后新 Host 流 `starter.install` 按 `deps → build → register → verify` 把插件装进正在
+运行的 profile,逐阶段上报进度、失败原因与输出末尾,支持停止/重试与重启提示;打包的 Desktop 用 launcher
+自带 pnpm;测试 202→255。
+
+### 新增 Added
+
+- **模板形态改成两张卡片** — 第 05 步原来的 host-only 勾选框换成两个原生 radio 卡片:**带界面插件**
+  (Host 与浏览器两半,自带右侧栏面板)/ **纯后台插件**(只生成 Host 半区,不注册浏览器界面)。安装进行中
+  「生成」按钮禁用;重新生成会中止上一轮安装并清空其阶段行。生成包仍带安装代码与 `install` Remote,
+  但 `canScaffold: false` 让面板不渲染第 05 步(生成包不带生成脚本),README 也不承诺该步。
+- **新 Host 流 `starter.install`** — 输入 `{ directory }`(生成器返回的目录,绝对路径或 `~` 开头),按
+  `deps`(`pnpm install --ignore-workspace`)→ `build`(`pnpm build`)→ `register`(插件管理器
+  `installBundle(directory, { enabled: true })`)→ `verify`(`listBundles({ names })` 确认已列出、已启用、
+  无错误)四个阶段执行;每阶段以 `stage` 事件上报(`start` / `ok` / `failed`,带 `detail` 与失败时的
+  `output` 末尾),流始终以恰好一个 `done` 事件收尾(`ok`、`name`、`directory`、可选 `code`、`message`、
+  `restartRequired`)。任何阶段开始前的拒绝只发 `done`;稳定错误码:`directory-not-allowed`、
+  `not-generated`、`name-invalid`、`plugin-manager-unavailable`、`deps-failed`、`build-failed`、
+  `register-failed`、`already-installed`、`verify-failed`、`cancelled`、`install-failed`。
+- **安装流水线 `src/host/install.ts`** — 插件管理器通过 Cordis 上下文 `ctx.get('pluginManager')` 以结构
+  接口取得,Host 侧不 import 平台包;命令用 `execFile` 加参数数组、不过 shell,`deps` 带
+  `--ignore-workspace`(生成目录当独立包,不碰外层 pnpm workspace),带超时(deps 240s / build 180s)与
+  `AbortSignal`;`deps`/`build` 优先走 profile 的 `profileContext.packageManager` 提供的 launcher 自带
+  pnpm(打包的 Desktop 应用没有全局 pnpm 也能装),否则回退 `PATH` 上的 `pnpm`。只有 `restart-required`
+  视为「成功但需重启」(`restartRequired: true`、跳过可观察校验);`overridden` 或未知 `application` 是
+  `register-failed`,不谎报重启成功;`failed` 把管理器错误码/诊断/不兼容包/支持平台/待批准构建脚本写进
+  `register` 阶段 `output` 与 `done.message`(verify 失败同理),`already-installed` 映射成稳定 code。
+  取消在注册开始前生效(杀正在跑的命令);`register` 一旦开始就等管理器返回真实结果再上报,`applied` 后
+  校验跑完、不回滚。
+- **安装前校验「确实是生成包」** — `src/host/install.ts` 在任何命令前检查清单声明了 `dsh.bundle.patch`,
+  且该路径 canonical 化后是生成目录内的普通文件;缺失、不是文件、`..`/绝对路径/符号链接逃出目录都直接
+  `not-generated`,不白跑 `deps`/`build`。
+- **路径边界统一到 `protectedRoot`** — `src/host/scaffold.ts` 导出 `normalizeDirectory`、`canonicalPath`、
+  `within`、`isValidPackageName` 与 `protectedRoot(packageRoot, target, profile)`,生成与安装共用同一套
+  canonical/realpath 判定:模板包自身、`~/.dsh`、活动 DSH home、活动 profile 都拒绝;符号链接指进去同样
+  拒绝。活动 profile(`profileContext.dir`)与 DSH home(`profileContext.home`)以 launcher 提供为准,
+  `$DSH_HOME` / `$DSH_PROFILE_DIR` 是裸上下文/CLI 下的回退。
+- **面板安装体验** — 生成成功后出现「安装到 DSH」按钮:逐阶段列表(带文字状态,不只靠颜色)、本地化失败
+  原因 + Host 原文副行 + 输出末尾、停止与重试、成功消息与重启提示;`cancelled` 按「已停止」呈现而非报错;
+  流没等到 `done` 就结束按 `bad-response` 失败;旧 Host 没有安装器时以 `local-error` 收尾。
+- **8 语言词条** — 新增 38 条(模板卡片 5 条 + 安装流程 33 条:阶段名/状态、按钮、错误码、Host 说明、
+  成功与重启提示),移除旧的 `panel.scaffold.hostOnly`,八本词典 key 集保持一致。
+
+### 修复 Fixed
+
+- **`$DSH_PROFILE_DIR` 与未规范化受保护根的边界** — 生成器此前只检查 `~/.dsh` 与 `DSH_HOME`:活动
+  profile 不在 `~/.dsh` 下时(自定义 launcher 用 `DSH_PROFILE_DIR` 指到别处)完全没覆盖,`~/.dsh` 自身是
+  符号链接时按字面比较会绕过,`DSH_HOME` 里的 `~` 也没展开。现在四类受保护根统一先 `canonicalPath` 再比较,
+  并补上活动 profile 目录;生成与安装都以 `profileContext` 的根为准、环境变量回退。
+- **`overridden` 不再算重启成功** — 只有 `restart-required` 是「已保存、重启后生效」;`overridden` 或未知
+  `application` 一律按 `register-failed` 上报,避免把没应用的变更说成重启即可生效。
+- **取消与注册的竞态** — 注册开始前中止会杀子进程并报 `cancelled`;`register` 一旦开始就等管理器返回真实
+  结果再上报,`applied` 后校验跑完、不回滚,晚到的取消不会把已生效的安装说成「已取消」。
+- **失败的 register/verify 必须带原因** — 管理器只给 code、给不兼容包/平台、或只给诊断时,原因都会出现在
+  失败阶段 `output` 与 `done.message`;面板在本地化文案下保留 Host 原文,诊断不再被一句通用错误吞掉。
+- **生成包 README 不再承诺看不到的面板** — `scripts/scaffold.mjs` 的 `trimGeneratedClaims` 在所有生成
+  形态下移除 install/stream 示例、规则 14 与安装说明,`--screenshots` 时去掉 0.9.0 画面说明,文件树把
+  `client/panel.tsx` 改成 `snapshot + probe`;生成包不再引用已隐藏的第 05 步/安装控件。
+
+### 测试 Tests
+
+- **202 → 255**:新增 `test/host-install.test.ts`(35 例,真实临时目录 + 注入的假命令执行器与假插件
+  管理器:四阶段顺序与事件、`--ignore-workspace`、launcher pnpm 透传、`dsh.bundle.patch` 缺失/非文件/
+  逃出目录的 `not-generated`、全部拒绝/失败码、`already-installed` 两种形态、`restart-required` 成功、
+  `overridden`/未知值失败、`listBundles` 每种失败形态、取消与注册竞态、`runPnpmCommand` 真实子进程参数/
+  输出末尾/中止杀进程、canonical 与 `profileContext`/`DSH_PROFILE_DIR`/`DSH_HOME` 边界、
+  `StarterService.install` 的上下文取用);`test/dom/panel.test.tsx` 41→59(+18:模板卡片、安装流阶段/
+  失败/取消/重试/重启提示、Host 原文副行、`callInstall` 编解码与畸形事件);`test/locales.test.ts` 的
+  key 清单同步(38 条新增、1 条移除);`test/scaffold.test.ts` 加一条断言:生成包的 `test/dom/panel.test.tsx`
+  不得写死 `'starter'` 命名空间(随包重写为 `STARTER_NAMESPACE`)。
+- `test/docs.test.ts`、`test/metadata.test.ts`、`test/assembly.test.ts` 全绿:README 规则编号双语一致、
+  demo 行数与 prose 一致、图标/详情文档/预览图仍可发布。
+
+### 文档 Docs
+
+- README/README.zh:第 05 步与功能列表改写为「生成后可在面板内一键安装」、两张模板形态、四阶段与稳定
+  错误码、`--ignore-workspace`、Desktop 自带 pnpm、`restart-required` 重启语义、`overridden`/未知值失败、
+  patch 预检与失败原因落点、`profileContext` 边界;测试表新增 `test/host-install.test.ts`、用例数
+  202→255;截图全部如实标注为 0.9.0 之前的历史图(v0.8.2 实拍 + 0.7/旧版)并说明未重拍;规则 14 更新;
+  文件树补 `host/install.ts`;「你的第一个真功能」改为六个 Remote 方法并说明 `install` 示例。
+- `docs/DETAIL.md` / `docs/DETAIL.zh.md` / `docs/preview.svg`:配图示意补上第 05 步两张模板卡片与四个
+  安装阶段,替代文字同步为「生成并安装进 DSH」。
+- `docs/checklist.md` #40–#43 与 `docs/checklist.en.md` #20–#23 按最终实现重写(39→43 / 19→23):
+  自带 pnpm + `--ignore-workspace`、`profileContext` 根优先且环境变量回退的 canonical 边界、
+  `installBundle` 绝对路径与 `already-installed`/只有 `restart-required` 算重启成功、patch 预检、
+  `listBundles` 校验、失败原因写进 `output` + `done.message`、取消与注册竞态。
+- ROADMAP:基线升到 v0.9.0(待发布;npm `latest` 为 v0.8.5),已完成表补 0.8.4/0.8.5/0.9.0 行,截图捕获与
+  视觉回归顺延为 0.10/0.11;`package.json` 0.8.5→0.9.0。
+
 ## [0.8.5] - 2026-12-22
 
 **适配 DSH 0.3.0-rc.4（适配最新 RC）。** 平台 devDependencies 升到 DSH 0.3.0-rc.4；测试与类型检查通过。

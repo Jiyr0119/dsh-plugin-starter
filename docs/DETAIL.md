@@ -1,1 +1,1 @@
-![The plugin panel: five steps from a Host snapshot to a generated plugin, with a cancellable stream](preview.svg)
+![Schematic of the plugin panel: five steps from a Host snapshot to a generated plugin installed into DSH, with a cancellable stream; the last step shows five template cards (starter with a UI, host-only starter, slash command, Agent tool, sidebar panel) and the four install stages](preview.svg)

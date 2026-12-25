@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "{{TITLE}}",
+    "description": "Adds a right-sidebar panel tab that asks the Host for a greeting, backed by one unary Remote method (greet)."
+  }
+}

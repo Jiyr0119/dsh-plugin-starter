@@ -1,6 +1,6 @@
 # Roadmap
 
-> 基线:**v0.8.3(待发布;npm `latest` 为 v0.8.1)** · 目标平台:**DSH 0.3.0-rc.3**
+> 基线:**v0.11.1(待发布;npm `latest` 为 v0.8.5)** · 目标平台:**DSH 0.3.0-rc.5**
 
 本文件只写**已经核对过平台能力**的条目:每条都注明依据与验收条件,不为了加功能而加功能。
 This roadmap lists work grounded in verified platform capabilities, with an acceptance check per item.
@@ -29,14 +29,23 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 | 0.8.1 | 槽位注册崩溃安全:显式 `priority`、`entries()` 预检、逐点 catch、控制器交给 `ctx.effect`;新增 `src/client/register-slot.ts` 与 `test/client-slots.test.ts`;测试 167→177 |
 | 0.8.2 | 收尾加固:`scaffold` 标题限长(≤120)并拒换行/控制字符、目录 realpath 边界补测;`showWorkspacePath` 默认 `false`,工作目录与诊断根路径仅在显式开启后回传;兼容矩阵 `next`/`alpha` 先 probe,上游未发布则带原因跳过、`pinned` 始终真跑且真红;占位文字对比度升到 `label-secondary`;截图说明如实标注未重拍;测试 177→197 |
 | 0.8.3 | 热修 CSS Modules 热更新:注入片段改为「已有 `style[data-plugin-css]` 即复用并就地改写 `textContent`(内容不同才写),不存在才创建/追加」,保留 `dataset`/tagId 与 `[hash]_[local]`;新增 DOM 回归(`test/dom/css-injection.test.tsx`,先红后绿)、`smoke-client` 用真实构建产物做旧标签热重跑、`check:build` 静态拒绝旧 `querySelector(...) === null` 包裹;生成器全量与 host-only 形态继承/清理;测试 197→202 |
+| 0.8.4 | UI 规范统一(无功能变更):`checkRow` 命中区 ≥24px、圆角改用 `--dsw-radius-*` token;生成 README 剥离原作者徽章与系列链接;README 补 Awesome 徽章 |
+| 0.8.5 | 适配 DSH 0.3.0-rc.4:平台 devDependencies 升到 rc.4,测试与类型检查通过 |
+| 0.9.0 | 一键可用闭环:面板第 05 步改为两张模板卡片(带界面 / 纯后台),生成成功后「安装到 DSH」经新 Host 流 `starter.install` 依次跑 `deps`(`pnpm install --ignore-workspace`)→ `build`(`pnpm build`)→ `register`(`installBundle(directory, { enabled: true })`)→ `verify`(`listBundles`),以 `stage` 事件逐阶段上报、恰好一个 `done` 收尾(拒绝/失败/取消都带稳定 `code`;`register`/`verify` 失败原因同时写进 `output` 与 `done.message`);只有 `restart-required` 算「成功但需重启」并跳过可观察校验,`overridden`/未知值报 `register-failed`;命令前先校验 `dsh.bundle.patch`(缺失/非文件/逃出目录即 `not-generated`);`deps`/`build` 优先用 `profileContext.packageManager` 自带的 pnpm(打包的 Desktop 没有全局 pnpm 也能装);生成与安装共用 canonical/realpath 边界(模板包、`~/.dsh`、活动 home/profile 以 `profileContext.dir`/`.home` 为准,`$DSH_HOME`/`$DSH_PROFILE_DIR` 回退);8 语言词条 +38/-1;测试 202→255(新增 `test/host-install.test.ts` 35 例、DOM 41→59) |
+| 0.10.0 | 模板库:第 05 步改为四张模板卡片(`full` 带界面起步 / `host-only` 纯后台起步 / `command` 斜杠命令 / `tool` Agent 工具),请求发 `template`、旧 `hostOnly` 仍兼容、未知模板稳定 `template-invalid`;生成器 CLI 加 `--template full\|host-only\|command\|tool`(`--host-only` 旧别名,显式 `--template` 优先,`--screenshots` 仅 full);`command`/`tool` 从 `scripts/templates/shared/` + 各自 overlay 组装成干净 Host-only 包(无 starter demo/Remote/安装流水线/docs/ROADMAP/CHANGELOG/生成器/模板源码/client,不复制 lockfile;保留 build/test/typecheck/smoke/check:build/compat/preflight/CI);派生名唯一且合法(scope 参与;`command` 用 `a-z0-9_-`、数字开头补 `cmd-`;`tool` 用 snake_case、数字开头补 `t_`、`run_code`→`plugin_run_code`);8 语言 +5 词条;测试 255→270(scaffold 10→16、host-scaffold 16→20、DOM 59→64);生成包自计数 full 254(237+17)、host-only 161(144+17);两个干净模板真跑 `--verify` 与 `pnpm preflight` 通过 |
+| 0.11.0 | 第五个模板「侧栏面板」:第 05 步扩为五张卡片(`full` / `host-only` / `command` / `tool` / `panel`),`--template panel` 由 `scripts/templates/shared/` + `panel-shared/` + `panel/` 三层组装成干净 Host + 浏览器包(Host `Config.greeting` + 一元 `greet({ name }) → { message, at }`,错误码 `<namespace>/bad-request`;右侧栏标签页 kind/行 id/导出 name = `plugin-<slug>` 防劫持(`guide` → `plugin-guide`),Remote 命名空间 = camelCase 且原型安全(`constructor` → `pconstructor`),client 以 `Object.hasOwn` 读挂载面;keyed 槽位 + 8 语言词典 + 输入/加载/回复/错误面板(`role="status"` 始终渲染)+ 手写 descriptor/strict codec/`callGreet` + 仅 token 的 CSS;7 个测试文件 42 例:Host 5/Remote 6/身份 7/语言 5/样式 4/客户端 8/DOM 7;纯生成 39 文件;双 bundle tsdown + CSS Modules 热更新 + 装饰器降级;双工程 vitest;双冒烟 + check:build + preflight + CI);占位符新增 `{{SLUG}}`/`{{NAMESPACE}}`/`{{TITLE_LITERAL}}`,标题里的 `*/`、引号与 `$&`/`$1` 安全;仓库自身钉线对齐 0.3.0-rc.4(CI 全局 CLI / pinned 腿 / `cordis ~4.2.1`);8 语言 +2 词条;测试 270→280(scaffold 16→22、host-scaffold 20→23、DOM 64→65);生成包自计数 full 258(238+20)、host-only 164(144+20),panel 42 例;panel 干净模板真跑 `--verify` 与 `pnpm preflight` 通过 |
+| 0.11.1 | 适配 DSH 0.3.0-rc.5:仓库与模板的 `@deepseek-ai/dsh-*` 平台依赖从 rc.4 对齐到 rc.5,`engines.dsh` 保持不变(仍接受 rc.5);按实际发布包核对 rc.4→rc.5 的 API/槽位/Remote 面,所用平台包除 `package.json` 外逐字节一致,无源码改动;CI 全局 CLI 与 `pinned` 腿、README/ROADMAP 当前钉线同步到 rc.5;依赖安装、build、typecheck、完整测试、smoke、check:build、preflight 与五模板 `--verify` 通过 |
 
 ## 2. 下一步 / Next
 
 `0.8.0` 没有直接去做截图 capture:按第 0 节的证据门槛,展示元数据的契约检查可以先落地 —— 它指向
 checklist #29 / #37 的真实静默失败,可离线测试复现,也不依赖下面的三条截图开工决策。截图与视觉回归
-仍然排在 capture 的闸门之后。
+仍然排在 capture 的闸门之后。`0.9.0` 也没有做 capture:这个版本先把「生成 → 一键安装」闭环补齐(它指向
+checklist #40–#43 的真实坑,可离线复现)。`0.10.0` 补的是模板库(四张模板卡片 + 干净模板,真实坑见
+checklist #44–#46)。`0.11.0` 补的是第五个模板(侧栏面板,真实坑见 checklist #47–#49);capture 顺延为
+`0.12`,开工条件不变。
 
-### 0.9 — 确定性截图捕获(capture)· 规模 M
+### 0.12 — 确定性截图捕获(capture)· 规模 M
 
 `dsh-workspace-explorer` 的 `tools/screenshot/` 表明:用真实组件 + 固定 fixture 渲染可以得到可复现的 PNG。
 把它搬进模板,让新插件第一天就有自己的截图。本仓库当前**零截图基础**(无 `tools/`、无 playwright、
@@ -57,22 +66,23 @@ checklist #29 / #37 的真实静默失败,可离线测试复现,也不依赖下�
 双语生成说明(guide 页首图仍人工实拍,且要注明同视口/同主题,避免两种来源混排)。**不做**:compat 三腿跑截图、
 8 语言截图矩阵、伪造平台 UI。
 
-### 0.10 — 视觉回归门禁(regression)· 只写触发条件
+### 0.13 — 视觉回归门禁(regression)· 只写触发条件
 
-触发条件 = 0.9 的完成判据通过 **且** 单台固定 runner 上连续两次 CI capture 字节一致。启动时还要补三件事:
+触发条件 = 0.12 的完成判据通过 **且** 单台固定 runner 上连续两次 CI capture 字节一致。启动时还要补三件事:
 固定 runner 镜像、固定浏览器版本、基线更新责任人。本仓与兄弟仓都没有基线文件,跨 runner 的字体栅格化不可控,
 所以这条不排期。
 
 ## 3. 明确不做 / Non-goals
 
-- ❌ 不做业务功能(文件树、Git、终端都不属于模板)。
+- ❌ 不做业务功能(文件树、Git、终端都不属于模板;面板里「生成 → 安装」与五张模板卡片只是模板自身的脚手架闭环,不是业务能力)。
 - ❌ 不引入第二个**构建**链(例如 Vite/Webpack),tsdown 已经覆盖两种产物;dev-only 的捕获/审计工具不在此列。
 - ❌ 不依赖 `@deepseek-ai/dsh-client-ui-primitives`;需要控件就自绘。
 - ❌ 不手改 README 双语文档里的图;没有真实截图就不放图。
-- ❌ 不把模板自己的截图带进生成包(0.5.0 起默认删除,`--screenshots` 才保留)。
-- ❌ 不做平台未提供的 RTL 与对比度自动化:DSH 0.3.0-rc.2 的 8 种语言没有 RTL,平台 token 值不在 devDeps
-  —— 两者都等平台先给证据(见 0.9 的浏览器实测)。
-- ❌ 不为演示面板增加业务功能(更多诊断指标、主题、动效、设置项扩展);面板只演示"模式",不演示产品。
+- ❌ 不把模板自己的截图带进生成包(0.5.0 起默认删除,`--screenshots` 仅 `full` 模板保留,干净模板没有截图)。
+- ❌ 不做平台未提供的 RTL 与对比度自动化:DSH 0.3.0-rc.5 的 8 种语言没有 RTL,平台 token 值不在 devDeps
+  —— 两者都等平台先给证据(见 0.12 的浏览器实测)。
+- ❌ 不为演示面板增加业务功能(更多诊断指标、主题、动效、设置项扩展);面板只演示"模式",不演示产品 ——
+  第 05 步的生成、一键安装与模板库是模板自身的脚手架闭环,不算业务功能。
 
 ## 4. 持续工程 / Ongoing
 
@@ -82,5 +92,5 @@ checklist #29 / #37 的真实静默失败,可离线测试复现,也不依赖下�
 | 依赖 | tsdown / lightningcss / vitest 升级后重跑可复现性检查(class map 排序)与 `check:build` |
 | 文档 | `docs/checklist.md` 每踩一个新坑补一条,格式固定为「症状 → 原因 → 做法」;英文摘要 `docs/checklist.en.md` 同步"会静默失败"的那几条 |
 | 发布 | 版本号与 CHANGELOG 同一次提交;tag 与版本号必须一致(工作流会拒绝);发版后确认 CHANGELOG 顶部不再写"未发布" |
-| 生成 | 改动 `scripts/scaffold.mjs` 后跑 `test/scaffold.test.ts`;改了 README 结构要确认生成物里没有断链 |
+| 生成 | 改动 `scripts/scaffold.mjs` 或 `scripts/templates/` 后跑 `test/scaffold.test.ts` 与 `test/host-scaffold.test.ts`;改了顶层 README 结构要确认生成物里没有断链或已隐藏步骤的承诺;干净模板改动后各跑一次 `--verify` 与 `pnpm preflight` |
 | 分发 | 采用数据仍接近 0,提交社区列表与发布说明比再加功能更能验证"用户需要什么"(按 `docs/checklist.md` 第七节) |

@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Panel } from '../../src/client/panel'
-import type { ContractOutcome, DescribeOutcome, ScaffoldOutcome } from '../../src/client/remote'
-import type { Diagnostics, ScaffoldRequest, WatchTick } from '../../src/shared'
+import { STARTER_CONTRIBUTION, StarterCallError, callInstall } from '../../src/client/remote'
+import type { ContractOutcome, DescribeOutcome, ScaffoldOutcome, StarterFace } from '../../src/client/remote'
+import { PLUGIN_TEMPLATES, STARTER_NAMESPACE } from '../../src/shared'
+import type { Diagnostics, InstallDoneEvent, InstallEvent, InstallRequest, ScaffoldRequest, WatchTick } from '../../src/shared'
 
 const t = (key: string): string => key
 
@@ -64,6 +66,64 @@ const failing = async function * (): AsyncIterable<WatchTick> {
  * text keeps those assertions readable.
  */
 const containing = (fragment: string) => (content: string): boolean => content.includes(fragment)
+
+/** A successful generator run that writes one known directory. */
+const scaffolded = (directory = '/tmp/todo-panel'): ScaffoldOutcome => ({
+  ok: true,
+  result: { ok: true, directory, output: 'created 42 files' },
+})
+
+/**
+ * One successful install round: every stage starts and succeeds, then the terminal
+ * `done` event. Overrides let a case flip `restartRequired` or rename the package.
+ */
+const installSuccess = (over: Partial<InstallDoneEvent> = {}): readonly InstallEvent[] => [
+  { kind: 'stage', stage: 'deps', status: 'start' },
+  { kind: 'stage', stage: 'deps', status: 'ok', detail: 'dependencies installed' },
+  { kind: 'stage', stage: 'build', status: 'start' },
+  { kind: 'stage', stage: 'build', status: 'ok', detail: 'bundle built' },
+  { kind: 'stage', stage: 'register', status: 'start' },
+  { kind: 'stage', stage: 'register', status: 'ok', detail: 'plugin enabled' },
+  { kind: 'stage', stage: 'verify', status: 'start' },
+  { kind: 'stage', stage: 'verify', status: 'ok', detail: 'listed and enabled' },
+  { kind: 'done', ok: true, name: '@acme/todo-panel', directory: '/tmp/todo-panel', message: 'installed and enabled', ...over },
+]
+
+/** One failed install round: the first stage fails with output, then `done` carries the code. */
+const installFailure = (code: string, message: string, output = ''): readonly InstallEvent[] => [
+  { kind: 'stage', stage: 'deps', status: 'start' },
+  {
+    kind: 'stage',
+    stage: 'deps',
+    status: 'failed',
+    detail: 'pnpm install exited 1',
+    ...(output === '' ? {} : { output }),
+  },
+  { kind: 'done', ok: false, name: '@acme/todo-panel', directory: '/tmp/todo-panel', code, message },
+]
+
+/**
+ * Build an install stream double that plays one scripted event list per call and
+ * records the request and signal of every call on the returned mock.
+ */
+function scriptedInstall(...rounds: readonly (readonly InstallEvent[])[]) {
+  let round = 0
+  return vi.fn((_request: InstallRequest, _signal: AbortSignal): AsyncIterable<InstallEvent> => {
+    const events = rounds[Math.min(round, rounds.length - 1)] ?? []
+    round += 1
+    return (async function * (): AsyncIterable<InstallEvent> {
+      yield * events
+    })()
+  })
+}
+
+/** Fill the two required generator fields and submit, waiting for the success output. */
+async function fillAndGenerate(): Promise<void> {
+  fireEvent.change(screen.getByLabelText('panel.scaffold.name'), { target: { value: '@acme/todo-panel' } })
+  fireEvent.change(screen.getByLabelText('panel.scaffold.directory'), { target: { value: '~/dsh-plugins/todo-panel' } })
+  fireEvent.click(screen.getByRole('button', { name: 'panel.scaffold.run' }))
+  await screen.findByText('/tmp/todo-panel')
+}
 
 
 describe('Panel', () => {
@@ -429,8 +489,10 @@ describe('plugin generator', () => {
     await waitFor(() => expect(scaffold).toHaveBeenCalledWith({
       name: '@acme/todo-panel',
       directory: '~/dsh-plugins/todo-panel',
-      hostOnly: false,
+      template: 'full',
     }))
+    // The panel sends `template`; the legacy `hostOnly` flag stays off the wire.
+    expect(scaffold.mock.calls[0]?.[0]).not.toHaveProperty('hostOnly')
     // The successful run reports where it wrote, plus the tail of the generator output.
     expect(await screen.findByText('/tmp/todo-panel')).not.toBeNull()
     expect(screen.getByText(containing('next: cd /tmp/todo-panel'))).not.toBeNull()
@@ -539,7 +601,7 @@ describe('plugin generator', () => {
       name: '@acme/todo-panel',
       directory: '~/dsh-plugins/todo-panel',
       title: 'Todo Panel',
-      hostOnly: false,
+      template: 'full',
     }))
   })
 
@@ -564,6 +626,48 @@ describe('plugin generator', () => {
     expect(alert.textContent).toContain('panel.scaffold.failed')
     expect(alert.textContent).toContain('panel.scaffold.error.directory-not-allowed')
     expect(alert.textContent).not.toContain('outside the allowed roots')
+  })
+
+  it('localizes a template-invalid refusal instead of showing the raw generator output', async () => {
+    const scaffold = vi.fn(async (_request: ScaffoldRequest): Promise<ScaffoldOutcome> => ({
+      ok: true,
+      result: {
+        ok: false,
+        code: 'template-invalid',
+        directory: '/tmp/todo-panel',
+        output: 'unknown template: deploy',
+      },
+    }))
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={inspectOk} scaffold={scaffold} />)
+
+    fireEvent.change(screen.getByLabelText('panel.scaffold.name'), { target: { value: '@acme/todo-panel' } })
+    fireEvent.change(screen.getByLabelText('panel.scaffold.directory'), { target: { value: '~/dsh-plugins/todo-panel' } })
+    fireEvent.click(screen.getByRole('button', { name: 'panel.scaffold.run' }))
+
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    const alert = await within(section).findByRole('alert')
+    expect(alert.textContent).toContain('panel.scaffold.failed')
+    expect(alert.textContent).toContain('panel.scaffold.error.template-invalid')
+    expect(alert.textContent).not.toContain('unknown template: deploy')
+  })
+
+  it('localizes template-invalid when the Host returns it as a Remote error envelope', async () => {
+    const scaffold = vi.fn(async (_request: ScaffoldRequest): Promise<ScaffoldOutcome> => ({
+      ok: false,
+      code: 'template-invalid',
+      error: 'raw remote diagnostic that must stay out of the UI',
+    }))
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={inspectOk} scaffold={scaffold} />)
+
+    fireEvent.change(screen.getByLabelText('panel.scaffold.name'), { target: { value: '@acme/todo-panel' } })
+    fireEvent.change(screen.getByLabelText('panel.scaffold.directory'), { target: { value: '~/dsh-plugins/todo-panel' } })
+    fireEvent.click(screen.getByRole('button', { name: 'panel.scaffold.run' }))
+
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    const alert = await within(section).findByRole('alert')
+    expect(alert.textContent).toContain('panel.scaffold.failed')
+    expect(alert.textContent).toContain('panel.scaffold.error.template-invalid')
+    expect(alert.textContent).not.toContain('raw remote diagnostic')
   })
 
   it('makes the generator output focusable for keyboard scrolling', async () => {
@@ -698,5 +802,655 @@ describe('scaffold capability', () => {
       />,
     )
     expect(screen.getByRole('region', { name: 'panel.step.scaffold.title' })).not.toBeNull()
+  })
+})
+
+describe('one-click install', () => {
+  it('offers the five templates as labelled radio cards and sends the chosen template', async () => {
+    const scaffold = vi.fn(async (_request: ScaffoldRequest): Promise<ScaffoldOutcome> => scaffolded())
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={inspectOk} scaffold={scaffold} />)
+
+    // A real radio group driven by PLUGIN_TEMPLATES with an accessible legend.
+    const group = screen.getByRole('group', { name: 'panel.scaffold.template.legend' })
+    const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+    expect(radios).toHaveLength(5)
+    expect(radios.map((radio) => radio.value)).toEqual([...PLUGIN_TEMPLATES])
+    expect(group.querySelector('input[type="checkbox"]')).toBeNull()
+
+    // One card per template, in the shared order; each carries its title and one-line description.
+    const cards = [...group.querySelectorAll<HTMLElement>('[data-template]')]
+    expect(cards).toHaveLength(5)
+    expect(cards.map((card) => card.getAttribute('data-template'))).toEqual([...PLUGIN_TEMPLATES])
+    for (const key of ['full', 'hostOnly', 'command', 'tool', 'panel']) {
+      expect(within(group).getByText(`panel.scaffold.template.${key}`)).not.toBeNull()
+      expect(within(group).getByText(`panel.scaffold.template.${key}.desc`)).not.toBeNull()
+    }
+
+    const full = within(group).getByRole('radio', { name: /panel\.scaffold\.template\.full/u }) as HTMLInputElement
+    const hostOnly = within(group).getByRole('radio', { name: /panel\.scaffold\.template\.hostOnly/u }) as HTMLInputElement
+    const command = within(group).getByRole('radio', { name: /panel\.scaffold\.template\.command/u }) as HTMLInputElement
+    const tool = within(group).getByRole('radio', { name: /panel\.scaffold\.template\.tool/u }) as HTMLInputElement
+    const panel = within(group).getByRole('radio', { name: /panel\.scaffold\.template\.panel/u }) as HTMLInputElement
+
+    // Full is the default; all five share one generated group name.
+    expect(full.checked).toBe(true)
+    expect([hostOnly.checked, command.checked, tool.checked, panel.checked]).toEqual([false, false, false, false])
+    expect(full.name).not.toBe('')
+    for (const radio of radios) expect(radio.name).toBe(full.name)
+    expect(cards[0]?.getAttribute('data-selected')).toBe('true')
+    expect(cards[1]?.getAttribute('data-selected')).toBe('false')
+
+    fireEvent.click(hostOnly)
+    expect(hostOnly.checked).toBe(true)
+    expect(full.checked).toBe(false)
+    expect(cards[1]?.getAttribute('data-selected')).toBe('true')
+    expect(cards[0]?.getAttribute('data-selected')).toBe('false')
+
+    await fillAndGenerate()
+    expect(scaffold).toHaveBeenCalledWith({
+      name: '@acme/todo-panel',
+      directory: '~/dsh-plugins/todo-panel',
+      template: 'host-only',
+    })
+    // The panel sends `template`; the legacy `hostOnly` flag stays off the wire.
+    expect(scaffold.mock.calls[0]?.[0]).not.toHaveProperty('hostOnly')
+  })
+
+  it('sends the command and tool templates in the scaffold request', async () => {
+    const scaffold = vi.fn(async (_request: ScaffoldRequest): Promise<ScaffoldOutcome> => scaffolded())
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={inspectOk} scaffold={scaffold} />)
+    const group = screen.getByRole('group', { name: 'panel.scaffold.template.legend' })
+
+    fireEvent.change(screen.getByLabelText('panel.scaffold.name'), { target: { value: '@acme/todo-panel' } })
+    fireEvent.change(screen.getByLabelText('panel.scaffold.directory'), { target: { value: '~/dsh-plugins/todo-panel' } })
+
+    fireEvent.click(within(group).getByRole('radio', { name: /panel\.scaffold\.template\.command/u }))
+    fireEvent.click(screen.getByRole('button', { name: 'panel.scaffold.run' }))
+    await waitFor(() => expect(scaffold).toHaveBeenCalledWith({
+      name: '@acme/todo-panel',
+      directory: '~/dsh-plugins/todo-panel',
+      template: 'command',
+    }))
+    // Let the first run settle and re-enable Generate before selecting the next template.
+    await screen.findByText('/tmp/todo-panel')
+    await waitFor(() => expect((screen.getByRole('button', { name: 'panel.scaffold.run' }) as HTMLButtonElement).disabled).toBe(false))
+
+    fireEvent.click(within(group).getByRole('radio', { name: /panel\.scaffold\.template\.tool/u }))
+    fireEvent.click(screen.getByRole('button', { name: 'panel.scaffold.run' }))
+    await waitFor(() => expect(scaffold).toHaveBeenCalledWith({
+      name: '@acme/todo-panel',
+      directory: '~/dsh-plugins/todo-panel',
+      template: 'tool',
+    }))
+    expect(scaffold).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the panel template in the scaffold request', async () => {
+    const scaffold = vi.fn(async (_request: ScaffoldRequest): Promise<ScaffoldOutcome> => scaffolded())
+    render(<Panel t={t} describe={async () => ok()} watch={never} inspect={inspectOk} scaffold={scaffold} />)
+    const group = screen.getByRole('group', { name: 'panel.scaffold.template.legend' })
+    const panel = within(group).getByRole('radio', { name: /panel\.scaffold\.template\.panel/u }) as HTMLInputElement
+    expect(within(group).getByText('panel.scaffold.template.panel.desc')).not.toBeNull()
+
+    fireEvent.click(panel)
+    expect(panel.checked).toBe(true)
+    const card = group.querySelector('[data-template="panel"]')
+    expect(card?.getAttribute('data-selected')).toBe('true')
+
+    await fillAndGenerate()
+    expect(scaffold).toHaveBeenCalledWith({
+      name: '@acme/todo-panel',
+      directory: '~/dsh-plugins/todo-panel',
+      template: 'panel',
+    })
+    // The panel sends `template`; the legacy `hostOnly` flag stays off the wire.
+    expect(scaffold.mock.calls[0]?.[0]).not.toHaveProperty('hostOnly')
+  })
+
+  it('installs the generated directory with live per-stage progress and reports success', async () => {
+    const install = scriptedInstall(installSuccess({ restartRequired: true }))
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    // The stream is opened for the directory the generator reported, with a live signal.
+    await waitFor(() => expect(install).toHaveBeenCalledTimes(1))
+    expect(install.mock.calls[0]?.[0]).toEqual({ directory: '/tmp/todo-panel' })
+    expect(install.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal)
+    expect((install.mock.calls[0]?.[1] as AbortSignal).aborted).toBe(false)
+
+    // One row per pipeline stage, in wire order, each with a visible status word.
+    const rows = [...section.querySelectorAll('li[data-stage]')]
+    expect(rows.map((row) => row.getAttribute('data-stage'))).toEqual(['deps', 'build', 'register', 'verify'])
+    expect(rows.map((row) => row.getAttribute('data-state'))).toEqual(['ok', 'ok', 'ok', 'ok'])
+    for (const row of rows) expect(within(row as HTMLElement).getByText('panel.install.stage.status.ok')).not.toBeNull()
+    expect(within(section).getByText('panel.install.stage.deps')).not.toBeNull()
+    expect(within(section).getByText('panel.install.stage.build')).not.toBeNull()
+    expect(within(section).getByText('panel.install.stage.register')).not.toBeNull()
+    expect(within(section).getByText('panel.install.stage.verify')).not.toBeNull()
+
+    // Success line names the installed plugin and carries the restart hint, announced
+    // politely and no longer busy once the stream has settled.
+    const success = await within(section).findByText(containing('panel.install.success @acme/todo-panel'))
+    expect(success.textContent).toContain('panel.install.restartHint')
+    expect(success.closest('[role="status"]')?.getAttribute('aria-live')).toBe('polite')
+    expect(success.closest('[role="status"]')?.getAttribute('aria-busy')).toBe('false')
+
+    // Installing is finished: the primary button is disabled and says "installed".
+    const installed = within(section).getByRole('button', { name: 'panel.install.installed' }) as HTMLButtonElement
+    expect(installed.disabled).toBe(true)
+    // Focus follows the run: the install button is disabled, so the status line takes
+    // focus once the stream settles instead of focus falling back to the document body.
+    await waitFor(() => expect(document.activeElement).toBe(success))
+  })
+
+  it('localizes a failed install, trims the output tail, and lets the reader retry', async () => {
+    // Ten lines: the head noise must be trimmed, the last failure line must survive.
+    const lines = Array.from({ length: 10 }, (_, index) => `line-${index + 1}`)
+    lines[0] = 'first-noise'
+    lines[9] = 'last-failure'
+    const install = scriptedInstall(
+      installFailure('already-installed', 'plugin already installed in this profile', lines.join('\n')),
+      installSuccess(),
+    )
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    // The stable code is localized as the headline; the Host's own message is not
+    // swallowed by the short translation but stays as a secondary line underneath.
+    const [headline, detail] = [...alert.querySelectorAll('p')]
+    expect(headline?.textContent).toContain('panel.install.failed')
+    expect(headline?.textContent).toContain('panel.install.error.already-installed')
+    expect(detail?.textContent).toBe('panel.install.hostMessage plugin already installed in this profile')
+    expect(section.querySelector('li[data-stage="deps"]')?.getAttribute('data-state')).toBe('failed')
+    expect(section.querySelector('li[data-stage="build"]')?.getAttribute('data-state')).toBe('pending')
+    // Output tail in a focusable <pre>: head noise dropped, last failure line kept.
+    const output = section.querySelector('pre[aria-label="panel.install.output"]')
+    expect(output?.textContent).toContain('last-failure')
+    expect(output?.getAttribute('tabindex')).toBe('0')
+    expect(section.textContent).not.toContain('first-noise')
+
+    // Retry is offered and enabled; the second round succeeds and clears the old failure.
+    const retry = within(section).getByRole('button', { name: 'panel.install.retry' }) as HTMLButtonElement
+    expect(retry.disabled).toBe(false)
+    // The Stop button unmounted; focus continues on the usable Retry button.
+    await waitFor(() => expect(document.activeElement).toBe(retry))
+    fireEvent.click(retry)
+
+    const success = await within(section).findByText(containing('panel.install.success @acme/todo-panel'))
+    expect(success.textContent).not.toContain('panel.install.restartHint')
+    expect(install).toHaveBeenCalledTimes(2)
+    expect([...section.querySelectorAll('li[data-stage]')].map((row) => row.getAttribute('data-state')))
+      .toEqual(['ok', 'ok', 'ok', 'ok'])
+    expect(within(section).queryByRole('alert')).toBeNull()
+    expect(section.querySelector('pre[aria-label="panel.install.output"]')).toBeNull()
+  })
+
+  it('retries against the canonical directory the Host returned in done', async () => {
+    // The Host may report a canonical path that differs from the scaffold path (macOS
+    // /var → /private/var, symlinks, ~ expansion); a retry should use that stable path.
+    const install = scriptedInstall(
+      [
+        { kind: 'stage', stage: 'deps', status: 'start' },
+        { kind: 'stage', stage: 'deps', status: 'failed', detail: 'pnpm install failed', output: 'boom' },
+        { kind: 'done', ok: false, name: '@acme/todo-panel', directory: '/private/tmp/todo-panel', code: 'deps-failed', message: 'Dependency installation failed' },
+      ],
+      installSuccess({ directory: '/private/tmp/todo-panel' }),
+    )
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    await within(section).findByText(containing('panel.install.error.deps-failed'))
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.retry' }))
+
+    const success = await within(section).findByText(containing('panel.install.success @acme/todo-panel'))
+    // The returned canonical directory also replaces the raw path in the success line's
+    // fallback slot only when the name is absent; here the name is present.
+    expect(success).not.toBeNull()
+    expect(install.mock.calls[0]?.[0]).toEqual({ directory: '/tmp/todo-panel' })
+    expect(install.mock.calls[1]?.[0]).toEqual({ directory: '/private/tmp/todo-panel' })
+  })
+
+  it('stops a running install by aborting its signal and retries cleanly', async () => {
+    let captured: AbortSignal | undefined
+    let calls = 0
+    const install = vi.fn((_request: InstallRequest, signal: AbortSignal): AsyncIterable<InstallEvent> => {
+      calls += 1
+      if (calls > 1) {
+        return (async function * (): AsyncIterable<InstallEvent> { yield * installSuccess() })()
+      }
+      captured = signal
+      return (async function * (): AsyncIterable<InstallEvent> {
+        yield { kind: 'stage', stage: 'deps', status: 'start' }
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) { resolve(); return }
+          signal.addEventListener('abort', () => { resolve() }, { once: true })
+        })
+        // Host-style shutdown: an abort ends with a `cancelled` done event and closes.
+        yield { kind: 'done', ok: false, name: '', directory: '/tmp/todo-panel', code: 'cancelled', message: 'install cancelled' }
+      })()
+    })
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+    await waitFor(() => expect(captured).toBeDefined())
+
+    // While deps is running the reader sees it, and both actions are locked.
+    const running = await within(section).findByText(containing('panel.install.running · panel.install.stage.deps'))
+    expect(running.closest('[role="status"]')?.getAttribute('aria-busy')).toBe('true')
+    expect(section.querySelector('li[data-stage="deps"]')?.getAttribute('data-state')).toBe('running')
+    expect(section.querySelector('li[data-stage="build"]')?.getAttribute('data-state')).toBe('pending')
+    const generate = within(section).getByRole('button', { name: 'panel.scaffold.run' }) as HTMLButtonElement
+    expect(generate.disabled).toBe(true)
+    const busyInstall = within(section).getByRole('button', { name: 'panel.install.running' }) as HTMLButtonElement
+    expect(busyInstall.disabled).toBe(true)
+    const cancel = within(section).getByRole('button', { name: 'panel.install.cancel' }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(false)
+    // Starting disabled the install button; keyboard focus moved to Stop, not to the body.
+    await waitFor(() => expect(document.activeElement).toBe(cancel))
+
+    fireEvent.click(cancel)
+    await waitFor(() => expect(captured?.aborted).toBe(true))
+
+    // A stop is not an error: it announces the cancelled state and leaves no alert.
+    const stopped = await within(section).findByText(containing('panel.install.cancelled'))
+    expect(stopped.closest('[role="status"]')?.getAttribute('aria-busy')).toBe('false')
+    expect(within(section).queryByRole('alert')).toBeNull()
+    // The interrupted stage no longer claims to be running.
+    expect(section.querySelector('li[data-stage="deps"]')?.getAttribute('data-state')).toBe('pending')
+    expect(section.querySelector('li[data-stage="build"]')?.getAttribute('data-state')).toBe('pending')
+
+    // Retry opens a fresh run and completes it.
+    const retry = within(section).getByRole('button', { name: 'panel.install.retry' }) as HTMLButtonElement
+    expect(retry.disabled).toBe(false)
+    expect(generate.disabled).toBe(false)
+    // The Stop button unmounted; focus continues on the usable Retry button.
+    await waitFor(() => expect(document.activeElement).toBe(retry))
+    fireEvent.click(retry)
+    await within(section).findByText(containing('panel.install.success @acme/todo-panel'))
+    expect(install).toHaveBeenCalledTimes(2)
+    expect([...section.querySelectorAll('li[data-stage]')].map((row) => row.getAttribute('data-state')))
+      .toEqual(['ok', 'ok', 'ok', 'ok'])
+  })
+
+  it('aborts an in-flight install when the panel unmounts', async () => {
+    let captured: AbortSignal | undefined
+    const install = vi.fn((_request: InstallRequest, signal: AbortSignal): AsyncIterable<InstallEvent> => {
+      captured = signal
+      return (async function * (): AsyncIterable<InstallEvent> {
+        yield { kind: 'stage', stage: 'deps', status: 'start' }
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) { resolve(); return }
+          signal.addEventListener('abort', () => { resolve() }, { once: true })
+        })
+      })()
+    })
+    const view = render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    fireEvent.click(screen.getByRole('button', { name: 'panel.install.run' }))
+    await waitFor(() => expect(captured).toBeDefined())
+    expect(captured?.aborted).toBe(false)
+
+    view.unmount()
+    expect(captured?.aborted).toBe(true)
+  })
+
+  it('shows a preflight refusal that arrives without stage events', async () => {
+    const install = scriptedInstall([
+      { kind: 'done', ok: false, name: '', directory: '/tmp/todo-panel', code: 'not-generated', message: 'no readable package.json' },
+    ])
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    const [headline, detail] = [...alert.querySelectorAll('p')]
+    expect(headline?.textContent).toContain('panel.install.failed')
+    expect(headline?.textContent).toContain('panel.install.error.not-generated')
+    // A preflight refusal still carries the Host's readable explanation underneath.
+    expect(detail?.textContent).toBe('panel.install.hostMessage no readable package.json')
+    // No stage ran, so no row may look like it passed or is still in flight.
+    for (const stage of ['deps', 'build', 'register', 'verify']) {
+      expect(section.querySelector(`li[data-stage="${stage}"]`)?.getAttribute('data-state'), stage).toBe('pending')
+    }
+    expect(within(section).getByRole('button', { name: 'panel.install.retry' })).not.toBeNull()
+  })
+
+  it('keeps a detailed Host diagnostic as a secondary line under the localized error', async () => {
+    const hostMessage = 'Verification failed: bundle @acme/todo-panel is installed but not enabled'
+    const install = scriptedInstall([
+      { kind: 'stage', stage: 'register', status: 'start' },
+      { kind: 'stage', stage: 'register', status: 'ok' },
+      { kind: 'stage', stage: 'verify', status: 'start' },
+      { kind: 'stage', stage: 'verify', status: 'failed', detail: 'bundle not enabled', output: 'verify output tail' },
+      { kind: 'done', ok: false, name: '@acme/todo-panel', directory: '/tmp/todo-panel', code: 'verify-failed', message: hostMessage },
+    ])
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    const lines = [...alert.querySelectorAll('p')]
+    expect(lines).toHaveLength(2)
+    expect(lines[0]?.textContent).toContain('panel.install.error.verify-failed')
+    expect(lines[1]?.textContent).toContain('panel.install.hostMessage')
+    expect(lines[1]?.textContent).toContain(hostMessage)
+    // The failed verify row and the output tail still back the explanation up.
+    expect(section.querySelector('li[data-stage="verify"]')?.getAttribute('data-state')).toBe('failed')
+    expect(section.querySelector('pre[aria-label="panel.install.output"]')?.textContent).toContain('verify output tail')
+  })
+
+  it('reports a malformed Host event as a localized bad-response', async () => {
+    const face = {
+      install: async function * (): AsyncIterable<unknown> {
+        yield { kind: 'done', ok: true, name: 42, directory: '/tmp/todo-panel', message: 'ok' }
+      },
+    } as unknown as StarterFace
+    const install = (request: InstallRequest, signal: AbortSignal): AsyncIterable<InstallEvent> => callInstall(face, request, signal)
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    // The codec rejection surfaces as bad-response, not as the generic local-error.
+    expect(alert.textContent).toContain('panel.install.failed')
+    expect(alert.textContent).toContain('panel.install.error.bad-response')
+    expect(alert.textContent).not.toContain('panel.install.error.local-error')
+    // Nothing from the malformed event was accepted; retry is offered.
+    expect(section.querySelector('li[data-stage="deps"]')?.getAttribute('data-state')).toBe('pending')
+    expect(within(section).getByRole('button', { name: 'panel.install.retry' })).not.toBeNull()
+  })
+
+  it('localizes a transport failure from the install stream', async () => {
+    const install = vi.fn((_request: InstallRequest, _signal: AbortSignal): AsyncIterable<InstallEvent> => (
+      async function * (): AsyncIterable<InstallEvent> {
+        throw Object.assign(new Error('the starter Remote is not mounted'), { code: 'no-remote' })
+      }
+    )())
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    // A transport failure has no Host `done.message`: localized line only, no secondary.
+    expect(alert.querySelectorAll('p')).toHaveLength(1)
+    expect(alert.textContent).toContain('panel.install.error.no-remote')
+    expect(alert.textContent).not.toContain('not mounted')
+    expect(within(section).getByRole('button', { name: 'panel.install.retry' })).not.toBeNull()
+  })
+
+  it('falls back to the Host message for an unknown install failure code', async () => {
+    const install = scriptedInstall(installFailure('quota-exceeded', 'the Host explains this future failure'))
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+        install={install}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    // With no localized code the Host message is the primary line, never repeated as
+    // a secondary one.
+    expect(alert.querySelectorAll('p')).toHaveLength(1)
+    expect(alert.textContent).toContain('panel.install.failed')
+    expect(alert.textContent).toContain('the Host explains this future failure')
+    expect(alert.textContent).not.toContain('panel.install.hostMessage')
+  })
+
+  it('degrades to a localized error when no installer is wired', async () => {
+    // No `install` prop: an older host must still render the step and fail safely.
+    render(
+      <Panel
+        t={t}
+        describe={async () => ok()}
+        watch={never}
+        inspect={inspectOk}
+        scaffold={async () => scaffolded()}
+      />,
+    )
+    await fillAndGenerate()
+    const section = screen.getByRole('region', { name: 'panel.step.scaffold.title' })
+    fireEvent.click(within(section).getByRole('button', { name: 'panel.install.run' }))
+
+    const alert = await within(section).findByRole('alert')
+    // The stub carries no Host message, so only the localized line is shown.
+    expect(alert.querySelectorAll('p')).toHaveLength(1)
+    expect(alert.textContent).toContain('panel.install.failed')
+    expect(alert.textContent).toContain('panel.install.error.local-error')
+    expect(alert.textContent).not.toContain('the installer is not wired')
+  })
+})
+
+describe('install wire contract', () => {
+  const descriptor = STARTER_CONTRIBUTION.descriptors.find((entry) => entry.method === 'install')
+
+  it('declares install as a cancellable stream with a strict request codec', () => {
+    expect(descriptor).toBeDefined()
+    expect(descriptor?.mode).toBe('stream')
+    // Imported constant, not a bare literal: the scaffold rewrites STARTER_NAMESPACE
+    // in generated packages, so a literal would make their copy of this test fail.
+    expect(descriptor?.namespace).toBe(STARTER_NAMESPACE)
+    expect(descriptor?.cancellation?.parameter).toBe('signal')
+    expect(descriptor?.parameters).toHaveLength(1)
+    expect(descriptor?.parameters[0]?.name).toBe('request')
+
+    const request = descriptor?.parameters[0]?.codec.create()
+    expect(request?.parse({ directory: '/tmp/todo-panel' })).toEqual({ directory: '/tmp/todo-panel' })
+    // The directory is the whole request: no default, no coercion.
+    expect(() => request?.parse(undefined)).toThrow(/must be an object/u)
+    expect(() => request?.parse({})).toThrow(/directory must be a string/u)
+    expect(() => request?.parse({ directory: 7 })).toThrow(/directory must be a string/u)
+  })
+
+  it('parses both stage and done events and rejects malformed ones', () => {
+    const codec = descriptor?.result.create()
+    expect(codec?.parse({ kind: 'stage', stage: 'deps', status: 'start' }))
+      .toEqual({ kind: 'stage', stage: 'deps', status: 'start' })
+    expect(codec?.parse({ kind: 'stage', stage: 'build', status: 'failed', detail: 'exit 1', output: 'tail' }))
+      .toEqual({ kind: 'stage', stage: 'build', status: 'failed', detail: 'exit 1', output: 'tail' })
+    expect(codec?.parse({ kind: 'done', ok: true, name: '@acme/todo-panel', directory: '/tmp/todo-panel', message: 'ok', restartRequired: true }))
+      .toEqual({ kind: 'done', ok: true, name: '@acme/todo-panel', directory: '/tmp/todo-panel', message: 'ok', restartRequired: true })
+
+    // Only the four pipeline stages and the three statuses cross the wire.
+    expect(() => codec?.parse({ kind: 'stage', stage: 'deploy', status: 'start' })).toThrow(/stage must be one of/u)
+    expect(() => codec?.parse({ kind: 'stage', stage: 'deps', status: 'skipped' })).toThrow(/status must be start, ok or failed/u)
+    // Booleans are strict: a truthy string is a broken Host, not "true".
+    expect(() => codec?.parse({ kind: 'done', ok: 'yes', name: '', directory: '', message: '' })).toThrow(/ok must be a boolean/u)
+    expect(() => codec?.parse({ kind: 'done', ok: true, name: '', directory: '', message: '', restartRequired: 1 })).toThrow(/restartRequired must be a boolean/u)
+    expect(() => codec?.parse({ kind: 'stage', stage: 'deps', status: 'start', detail: 5 })).toThrow(/detail must be a string/u)
+    expect(() => codec?.parse({ kind: 'other' })).toThrow(/kind must be stage or done/u)
+    expect(() => codec?.parse(null)).toThrow(/must be an object/u)
+  })
+
+  it('throws no-remote from callInstall when the namespace is absent', async () => {
+    const collect = async (): Promise<InstallEvent[]> => {
+      const items: InstallEvent[] = []
+      for await (const item of callInstall(null, { directory: '/tmp/todo-panel' }, new AbortController().signal)) items.push(item)
+      return items
+    }
+    await expect(collect()).rejects.toBeInstanceOf(StarterCallError)
+    await expect(collect()).rejects.toMatchObject({ code: 'no-remote' })
+  })
+
+  it('passes the request and signal through and yields decoded events', async () => {
+    const seen: { request?: InstallRequest; signal?: AbortSignal } = {}
+    const face = {
+      install: async function * (request: InstallRequest, signal?: AbortSignal): AsyncIterable<unknown> {
+        seen.request = request
+        seen.signal = signal
+        yield { kind: 'stage', stage: 'deps', status: 'start' }
+        yield { kind: 'done', ok: true, name: '@acme/todo-panel', directory: '/tmp/todo-panel', message: 'ok' }
+      },
+    } as unknown as StarterFace
+    const controller = new AbortController()
+    const items: InstallEvent[] = []
+    for await (const item of callInstall(face, { directory: '/tmp/todo-panel' }, controller.signal)) items.push(item)
+
+    expect(seen.request).toEqual({ directory: '/tmp/todo-panel' })
+    expect(seen.signal).toBe(controller.signal)
+    expect(items.map((item) => item.kind)).toEqual(['stage', 'done'])
+  })
+
+  it('reports a malformed stream item as bad-response instead of handing it to the panel', async () => {
+    const face = {
+      install: async function * (): AsyncIterable<unknown> {
+        yield { kind: 'stage', stage: 'deps', status: 'start' }
+        yield { kind: 'done', ok: true, name: 42, directory: '/tmp/todo-panel', message: 'ok' }
+      },
+    } as unknown as StarterFace
+    const collect = async (): Promise<InstallEvent[]> => {
+      const items: InstallEvent[] = []
+      for await (const item of callInstall(face, { directory: '/tmp/todo-panel' }, new AbortController().signal)) items.push(item)
+      return items
+    }
+    // The codec's TypeError is wrapped in the stable code the panel localizes, while
+    // the diagnostic still says which field was wrong.
+    const failure = await collect().catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(StarterCallError)
+    expect((failure as StarterCallError).code).toBe('bad-response')
+    expect((failure as Error).message).toContain('name must be a string')
+  })
+
+  it('reports a malformed install request as bad-response', async () => {
+    const face = {
+      install: async function * (): AsyncIterable<unknown> {},
+    } as unknown as StarterFace
+    const collect = async (): Promise<InstallEvent[]> => {
+      const items: InstallEvent[] = []
+      for await (const item of callInstall(face, { directory: 7 } as unknown as InstallRequest, new AbortController().signal)) items.push(item)
+      return items
+    }
+    const failure = await collect().catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(StarterCallError)
+    expect((failure as StarterCallError).code).toBe('bad-response')
+    expect((failure as Error).message).toContain('directory must be a string')
+  })
+})
+
+describe('scaffold wire contract', () => {
+  const descriptor = STARTER_CONTRIBUTION.descriptors.find((entry) => entry.method === 'scaffold')
+
+  it('accepts every PLUGIN_TEMPLATES value and keeps the legacy hostOnly flag', () => {
+    const request = descriptor?.parameters[0]?.codec.create()
+    for (const template of PLUGIN_TEMPLATES) {
+      expect(request?.parse({ name: '@acme/x', directory: '/tmp/x', template }))
+        .toEqual({ name: '@acme/x', directory: '/tmp/x', template })
+    }
+    // Older callers may still send the flag; it survives the codec so the Host can
+    // treat it as the `host-only` fallback when `template` is absent.
+    expect(request?.parse({ name: '@acme/x', directory: '/tmp/x', hostOnly: true }))
+      .toEqual({ name: '@acme/x', directory: '/tmp/x', hostOnly: true })
+    expect(request?.parse({ name: '@acme/x', directory: '/tmp/x', template: 'full', hostOnly: true }))
+      .toEqual({ name: '@acme/x', directory: '/tmp/x', template: 'full', hostOnly: true })
+  })
+
+  it('rejects a template outside PLUGIN_TEMPLATES instead of forwarding it', () => {
+    const request = descriptor?.parameters[0]?.codec.create()
+    expect(() => request?.parse({ name: '@acme/x', directory: '/tmp/x', template: 'deploy' }))
+      .toThrow(/template must be one of full, host-only, command, tool, panel/u)
+    expect(() => request?.parse({ name: '@acme/x', directory: '/tmp/x', template: 7 }))
+      .toThrow(/template must be one of full, host-only, command, tool, panel/u)
   })
 })

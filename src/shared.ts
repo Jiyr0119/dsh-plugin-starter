@@ -157,6 +157,22 @@ export interface InspectRequest {
   readonly package?: string
 }
 
+/**
+ * Plugin shapes the generator can produce.
+ *
+ * - `full` — the teaching starter with a browser half (panel + Host):
+ *   side-bar tab, Host Config, Typert Remote methods, panel tests;
+ * - `host-only` — the teaching starter's Host half only;
+ * - `command` — a clean Host-only plugin that registers one slash command;
+ * - `tool` — a clean Host-only plugin that registers one Agent tool;
+ * - `panel` — a clean Host + browser plugin: one sidebar tab with a small form
+ *   that calls a Host Remote method.
+ */
+export const PLUGIN_TEMPLATES = ['full', 'host-only', 'command', 'tool', 'panel'] as const
+
+/** One shape {@link PLUGIN_TEMPLATES} names, as carried on the wire. */
+export type PluginTemplate = (typeof PLUGIN_TEMPLATES)[number]
+
 /** Ask the generator bundled with this template to create a new plugin. */
 export interface ScaffoldRequest {
   /** npm package name of the new plugin, e.g. `@acme/todo-panel`. */
@@ -171,6 +187,12 @@ export interface ScaffoldRequest {
   readonly title?: string
   /** Generate a Host-only plugin: no `src/client`, no `dsh.client`. */
   readonly hostOnly?: boolean
+  /**
+   * Template to generate. Omitted keeps the historical behavior: `full`, or
+   * `host-only` when the legacy {@link hostOnly} flag is set. Takes precedence over
+   * `hostOnly` when both are present.
+   */
+  readonly template?: PluginTemplate
 }
 
 /** Outcome of one generator run. */
@@ -188,3 +210,59 @@ export interface ScaffoldResult {
   /** Combined stdout/stderr, trimmed to the useful tail. */
   readonly output: string
 }
+
+/**
+ * Ordered stages of the in-app install pipeline. The panel renders one row per stage,
+ * so the names are part of the wire contract, not just display labels.
+ */
+export const INSTALL_STAGES = ['deps', 'build', 'register', 'verify'] as const
+
+/** One stage of the in-app install pipeline. */
+export type InstallStage = (typeof INSTALL_STAGES)[number]
+
+/**
+ * Ask the Host to install a generated plugin directory into the running DSH profile.
+ * The directory is the one {@link ScaffoldResult.directory} returned.
+ */
+export interface InstallRequest {
+  /** Target directory the generator wrote; absolute or `~`-prefixed. */
+  readonly directory: string
+}
+
+/**
+ * One stage progress event of the `install` stream: emitted when a stage starts, ends
+ * or fails. `detail` and the trimmed `output` tail are English fallbacks; the panel
+ * localizes the stage name and known codes itself.
+ */
+export interface InstallStageEvent {
+  readonly kind: 'stage'
+  readonly stage: InstallStage
+  readonly status: 'start' | 'ok' | 'failed'
+  /** One-line description of what this stage did, or why it failed. */
+  readonly detail?: string
+  /** Combined child output tail; present for a failed command stage. */
+  readonly output?: string
+}
+
+/**
+ * Final event of the `install` stream. Exactly one is emitted, even for a refusal
+ * (missing package, refused directory, missing plugin manager, or a failed stage).
+ */
+export interface InstallDoneEvent {
+  readonly kind: 'done'
+  /** True only when every stage passed and the plugin is installed and enabled. */
+  readonly ok: boolean
+  /** npm package name read from the generated package.json; empty when unreadable. */
+  readonly name: string
+  /** Absolute generated directory the pipeline ran in. */
+  readonly directory: string
+  /** Stable refusal or failure code for the panel to localize. */
+  readonly code?: string
+  /** Human-readable summary (English fallback). */
+  readonly message: string
+  /** True when the installed change only takes effect after a DSH restart. */
+  readonly restartRequired?: boolean
+}
+
+/** One item of the `install` stream. */
+export type InstallEvent = InstallStageEvent | InstallDoneEvent

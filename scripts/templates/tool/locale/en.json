@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "{{TITLE}}",
+    "description": "Registers the {{DERIVED_NAME}} Agent tool, which echoes text back to the model with its character length."
+  }
+}
