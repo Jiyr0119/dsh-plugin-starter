@@ -1,6 +1,6 @@
 {
   "name": "@jiyr0119/dsh-plugin-starter",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "description": "DeepSeek Harness 原生插件起步模板：Host Config + 一元/流式 Typert Remote 方法 + 右侧栏「起步模板」标签页 + 五模板插件生成与一键安装，构建/测试/发布脚手架齐备 | Native DSH plugin starter: Host Config, unary and streaming Typert Remote methods, a right-sidebar Starter tab, five plugin templates and one-click install, with build, test and release scaffolding.",
   "license": "MIT",
   "type": "module",

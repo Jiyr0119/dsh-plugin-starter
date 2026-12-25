@@ -168,12 +168,23 @@ const STARTER_SECTIONS = [
   // travel into a generated package.
   { file: 'README.md', pattern: /\n?<!-- badges:start -->[\s\S]*?<!-- badges:end -->\n?/u },
   { file: 'README.zh.md', pattern: /\n?<!-- badges:start -->[\s\S]*?<!-- badges:end -->\n?/u },
+  // The starter's own Star ask: a generated plugin has no repository of its own, and
+  // its README must not send readers to the starter's.
+  { file: 'README.md', pattern: /\n?<!-- starter-star:start -->[\s\S]*?<!-- starter-star:end -->\n?/u },
+  { file: 'README.zh.md', pattern: /\n?<!-- starter-star:start -->[\s\S]*?<!-- starter-star:end -->\n?/u },
   { file: 'README.md', pattern: /\n?<!-- family:start -->[\s\S]*?<!-- family:end -->\n?/u },
   { file: 'README.zh.md', pattern: /\n?<!-- family:start -->[\s\S]*?<!-- family:end -->\n?/u },
   // The comparison table and its badges describe the template, not the generated package.
   { file: 'README.md', pattern: /## Why not the official template\?\n[\s\S]*?(?=\n## |\n\*\*What you get\*\*|\n*$)/u },
   { file: 'README.zh.md', pattern: /## 为什么不直接用官方模板\?\n[\s\S]*?(?=\n## |\n\*\*你能拿到什么\*\*|\n*$)/u },
 ]
+
+/**
+ * The starter's own Star ask in the code it owns (panel row, styles, locale keys) is
+ * delimited by `starter-star:start` / `starter-star:end` lines. Generated packages drop
+ * every block: they have no repository of their own to ask a Star for.
+ */
+const STARTER_STAR_BLOCK = /^[^\n]*starter-star:start[^\n]*\n[\s\S]*?^[^\n]*starter-star:end[^\n]*(?:\n|$)/gmu
 
 /** File-tree lines that describe the starter's own generator. */
 const STARTER_TREE_LINES = [
@@ -294,7 +305,7 @@ async function rewrite(file, from, to) {
  * Starter-only tooling: the generator and its guard test describe THIS repository,
  * not the plugin being generated, so they are dropped from the copy.
  */
-const STARTER_ONLY_FILES = ['scripts/scaffold.mjs', 'test/scaffold.test.ts', 'screenshots.json']
+const STARTER_ONLY_FILES = ['scripts/scaffold.mjs', 'test/scaffold.test.ts', 'test/dom/star.test.tsx', 'screenshots.json']
 
 /** Starter-only directories: the clean-template sources never travel into a copy. */
 const STARTER_ONLY_DIRS = ['scripts/templates']
@@ -541,6 +552,24 @@ async function trimGeneratedReadme(dir, { screenshots }) {
     text = text.replace(/([零一两三四五六七八九十])个文件描述的是示例/u,
       `${NUMERAL[demoRowsZh] ?? String(demoRowsZh)}个文件描述的是示例`)
     await writeFile(path, text)
+  }
+}
+
+/**
+ * Drop the starter's own Star ask from the generated code: the panel row, its styles
+ * and the two locale keys. The README CTA is removed by `STARTER_SECTIONS`; a generated
+ * plugin has no repository of its own, so the CTA would either point at the starter's
+ * or dangle.
+ *
+ * @param dir - the generated package.
+ */
+async function stripStarterStar(dir) {
+  for (const file of ['src/client/panel.tsx', 'src/client/panel.module.css', 'src/client/locales.ts']) {
+    const path = resolve(dir, file)
+    if (!existsSync(path)) continue
+    const before = await readFile(path, 'utf8')
+    const next = before.replace(STARTER_STAR_BLOCK, '')
+    if (next !== before) await writeFile(path, next)
   }
 }
 
@@ -1207,6 +1236,7 @@ async function main() {
     if (hostOnly) await makeHostOnly(out, { name: options.name, title })
     else if (!options.screenshots) await stripScreenshots(out)
     await trimGeneratedReadme(out, { screenshots: !hostOnly && options.screenshots })
+    await stripStarterStar(out)
     // The README claims about step 05, the generator and the install step are false in
     // every generated shape; the host-only pass above already rewrote its own, larger set
     // of claims, and this pass drops what remains common to all shapes.

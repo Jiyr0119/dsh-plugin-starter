@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.11.2] - 2026-12-25
+
+**面板底部的 Star 引导。** starter 自己的右侧栏面板在第 05 步之后新增一行 Star 提示与 CTA 链接;8 语言
+词典补 `star.ask` / `star.cta`;README 双语顶部加居中 Star CTA;生成的新插件不继承 starter 的这条引导;
+测试 280→285。
+
+### 新增 Added
+
+- **面板 Star 行** — `src/client/panel.tsx` 在第 05 步之后渲染一行 `star.ask` 提示 + `star.cta` 外链:
+  普通 `<a href="https://github.com/Jiyr0119/dsh-plugin-starter" target="_blank" rel="noreferrer">`,
+  点击不发请求、不写文件、不触发 Remote;`src/client/panel.module.css` 用现有 `--dsw-alias-*` token 与
+  `--dsw-radius-*` 圆角,窄宽度可换行,`:focus-visible` 有可见焦点环。
+- **8 语言文案** — `src/client/locales.ts` 的 `zh/en/ja/es/fr/de/ru/pt` 八本词典新增
+  `star.ask`(⭐ 提示)与 `star.cta`(★ 链接文案),文案沿用 `dsh-workspace-explorer`。
+- **README 顶部 CTA** — `README.md` 与 `README.zh.md` 在 badges 块之后、正文之前加居中 Star CTA,
+  链接指向本仓库 `https://github.com/Jiyr0119/dsh-plugin-starter`。
+- **生成物不带 starter 的 Star 引导** — `scripts/scaffold.mjs` 在生成 `full` / `host-only` 包时移除
+  `starter-star` 标记包围的面板行、样式与词典键,README CTA 随 badges 一起剥离,并把仅 starter 使用的
+  `test/dom/star.test.tsx` 列入不随生成物旅行的文件;`scripts/templates/` 未改动,五个模板行为不变。
+
+### 测试 Tests
+
+- **新增 `test/dom/star.test.tsx` 4 例** — 8 语言 `star.ask` / `star.cta` 齐全且与 explorer 文案一致;
+  面板渲染本地化键、链接指向本仓库且 `target="_blank"` / `rel="noreferrer"`,并位于第 05 步之后的面板底部;
+  用真实词典渲染中文文案;两份 README 的居中 CTA 位于 badges 之后、首个章节之前。
+- **`test/scaffold.test.ts` 新增 1 例** — 生成 `full` 与 `host-only` 包后,README、面板源码、样式与词典都不含
+  starter 的 Star 引导,`test/dom/star.test.tsx` 不随生成物旅行,剥离后的 `panel.tsx` 仍能通过 TypeScript 解析。
+- 测试总数 280→285,测试文件 19→20;README 双语的用例数与测试表同步,ROADMAP 基线同步到 v0.11.2。
+
+### 验证 Verification
+
+- 在 Node 24.22.3 / pnpm 11.28.5 下:`pnpm install --frozen-lockfile`(已是最新)、`pnpm build`、
+  `pnpm typecheck`、`pnpm test`(20 个文件 285 例)、`pnpm check:build`、`pnpm smoke` 全部通过;
+  `lib/` 已重新构建(`lib/` 为 ignored 产物)。
+- 生成的 `full` 与 `host-only` 包各真跑一次 `--verify`(install/test/typecheck/build/smoke)全部通过;
+  生成物 README 与源码中均不含 starter 的 Star 引导。
+
 ## [0.11.1] - 2026-12-25
 
 **适配 DSH 0.3.0-rc.5。** 仓库与五个模板的 `@deepseek-ai/dsh-*` 平台依赖从 0.3.0-rc.4 对齐到

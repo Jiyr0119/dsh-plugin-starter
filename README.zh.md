@@ -11,6 +11,12 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
 <!-- badges:end -->
 
+<!-- starter-star:start -->
+<p align="center">
+  ⭐ 顺手留颗 Star，作者能高兴一整天 &nbsp;·&nbsp; <a href="https://github.com/Jiyr0119/dsh-plugin-starter">行，给你一颗 Star</a>
+</p>
+<!-- starter-star:end -->
+
 一个已经能构建、能测试、能安装、能挂载的 **DeepSeek Harness(DSH)原生插件骨架**。它是
 [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer) 剥离业务逻辑后的脚手架。
 
@@ -25,7 +31,7 @@
 | 源码 | 手写 JS + `client.js` | TSX 编译成 loader bundle + 纯 Node ESM |
 | 改名 | 手改约 10 处 | 一条命令重写身份、八种语言与 README |
 | 构建 | 「用部署方的工具链」 | tsdown + lightningcss、`check:build`、`exports` 真能解析 |
-| 测试 | 无 | 280 个用例:身份一致、语言对齐、请求校验、平台契约、展示元数据、DOM、契约检查、安装流水线、模板生成、兼容探测 |
+| 测试 | 无 | 285 个用例:身份一致、语言对齐、请求校验、平台契约、展示元数据、DOM、契约检查、安装流水线、模板生成、兼容探测 |
 | 升级 | 等用户报错 | 每天三腿矩阵(pinned / next / alpha),cordis 从平台自己的 peer 读 |
 | 详情页 | 回退到 README | 一行配图的详情文档(`meta.detail`)+ 家族图标,两者都由契约检查守住 |
 | 装完之后 | — | 契约检查读 profile 里真正挂载的那一份,报出那些不吭声的失败 |
@@ -138,7 +144,7 @@ src/
   client/remote.ts    手写 descriptor:一元 + 流($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt,单一命名空间
   shared.ts           两半共用的名字与 wire 类型
-test/                 280 个单元 + DOM + 契约用例
+test/                 285 个单元 + DOM + 契约用例
 locale/{en,zh}.json   插件管理的标题/描述/详情文档
 icon.svg              36×36 家族图标,以 ./icon 导出
 docs/DETAIL.md        `meta.detail` 指向的详情文档
@@ -174,7 +180,7 @@ CI 用的是 Node 24,也就是本模板验证过的那套组合。
 
 ```bash
 pnpm install
-pnpm test        # 280 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、展示元数据、DOM、安装流水线、模板生成、兼容探测
+pnpm test        # 285 个用例:语言、请求校验、Config、Host 服务、装配一致性、平台契约、展示元数据、DOM、安装流水线、模板生成、兼容探测
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # 加载构建产物并用桩上下文调用 apply()
@@ -386,6 +392,7 @@ ROADMAP/CHANGELOG 与来源说明、模板截图、`scripts/templates/` 以及�
 | `test/inspect.test.ts` | 护栏 | 保留 —— 契约检查要报出真正坏掉的项(含展示元数据) |
 | `test/metadata.test.ts` | 护栏 | 保留 —— 图标、详情文档与配图必须一直可发布 |
 | `test/host-scaffold.test.ts` | 仅模板 | 生成包里生成器相关用例跳过；参数传递与拒绝类用例仍会运行 |
+| `test/dom/star.test.tsx` | 仅模板 | 不会进入生成的包；守住 starter 自己的 Star 引导与 README CTA |
 | `test/scaffold.test.ts` | 仅模板 | 不会进入生成的包；在模板里守住五个模板与干净包残留词表 |
 
 ## 兼容矩阵

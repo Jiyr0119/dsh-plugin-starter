@@ -11,6 +11,12 @@
 [![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
 <!-- badges:end -->
 
+<!-- starter-star:start -->
+<p align="center">
+  ⭐ If you find this useful, give it a Star — it makes the author's day &nbsp;·&nbsp; <a href="https://github.com/Jiyr0119/dsh-plugin-starter">★ Give a Star</a>
+</p>
+<!-- starter-star:end -->
+
 A native **DeepSeek Harness (DSH)** plugin skeleton that already builds, tests, installs, and mounts. It is the
 distilled scaffolding of [`dsh-workspace-explorer`](https://github.com/Jiyr0119/dsh-workspace-explorer), minus
 the domain logic.
@@ -27,7 +33,7 @@ engineering around it:
 | source | hand-written JS + `client.js` | TSX compiled to a loader bundle + plain-node ESM |
 | rename | hand-edit ~10 files | one command rewrites identity, eight locales and the README |
 | build | "use your deployment tooling" | tsdown + lightningcss, `check:build`, `exports` that resolve |
-| tests | none | 280 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check, install pipeline, template generation, compatibility probe |
+| tests | none | 285 cases: identity, locale parity, wire validation, platform contract, display metadata, DOM, contract check, install pipeline, template generation, compatibility probe |
 | upgrade | users find out | daily three-leg matrix (pinned / next / alpha), cordis read from the platform's own peer |
 | plugin details | README fallback | a one-image detail document (`meta.detail`) plus an icon from the shared family, both checked by the contract check |
 | after install | — | the contract check reads the mounted copy and reports the failures that say nothing |
@@ -164,7 +170,7 @@ src/
   client/panel.tsx    snapshot + probe + generator + install (DOM tested)
   client/remote.ts    handwritten descriptors: unary + streams ($mount)
   client/locales.ts   zh/en/ja/es/fr/de/ru/pt, one namespace
-test/                 280 unit + DOM + contract cases
+test/                 285 unit + DOM + contract cases
 locale/{en,zh}.json   Plugin Manager title/description/detail
 icon.svg              36×36 family icon, exported as ./icon
 docs/DETAIL.md        the detail document meta.detail points at
@@ -202,7 +208,7 @@ still runs; CI uses Node 24, which is the combination this template is verified 
 
 ```bash
 pnpm install
-pnpm test        # 280 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM, install pipeline, template generation, compat probe
+pnpm test        # 285 cases: locales, request, config, host service, assembly, platform contract, display metadata, DOM, install pipeline, template generation, compat probe
 pnpm typecheck
 pnpm build       # lib/index.js + lib/client.js + lib/types
 pnpm smoke       # loads the built bundle and calls apply() against a stub context
@@ -442,6 +448,7 @@ you replace it. That is a signal, not a regression.
 | `test/inspect.test.ts` | guard | keep — the contract check reports what broke, including display metadata |
 | `test/metadata.test.ts` | guard | keep — icon, detail document and preview stay shippable |
 | `test/host-scaffold.test.ts` | starter-only | generator cases skip in a generated package; the argument-plumbing and refusal cases still run |
+| `test/dom/star.test.tsx` | starter-only | does not travel into a generated package; pins the starter's own Star ask and README CTA |
 | `test/scaffold.test.ts` | starter-only | does not travel into a generated package; pins all five templates and the clean-package residue lists |
 
 ## Compatibility matrix

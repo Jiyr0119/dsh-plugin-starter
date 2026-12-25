@@ -432,6 +432,36 @@ describe('scaffold', () => {
     expect(readmeZh).toContain(`test/                 ${cases} 个单元 + DOM + 契约用例`)
   })
 
+  // A generated plugin has no repository of its own: the starter's Star ask (panel row,
+  // styles, locale keys, README CTA and its test) must not travel into the copy.
+  it("keeps the starter's own Star ask out of generated packages", () => {
+    const full = generate(['--name', '@acme/star-free'])
+    const hostOnly = generate(['--name', '@acme/star-free-host', '--host-only'])
+
+    for (const [label, dir] of [['full', full], ['host-only', hostOnly]] as const) {
+      for (const file of ['README.md', 'README.zh.md']) {
+        const body = text(join(dir, file))
+        for (const stale of ['starter-star', '★ Give a Star', '给你一颗 Star', '顺手留颗 Star', 'star.ask', 'star.cta']) {
+          expect(body, `${label} ${file} still carries the starter Star ask`).not.toContain(stale)
+        }
+        expect(body, `${label} ${file} still points at the starter repository`).not.toMatch(/Jiyr0119/u)
+      }
+    }
+    expect(text(join(full, 'README.md'))).not.toContain('test/dom/star.test.tsx')
+
+    // The full shape copies the starter's sources; the Star row, its styles, its locale
+    // keys and its starter-only test are stripped there too.
+    expect(existsSync(join(full, 'test/dom/star.test.tsx'))).toBe(false)
+    const panel = text(join(full, 'src/client/panel.tsx'))
+    expect(panel).not.toMatch(/starter-star|star\.(?:ask|cta)|Jiyr0119|dsh-plugin-starter/u)
+    expect(tsDiagnostics(join(full, 'src/client/panel.tsx'))).toEqual([])
+    const css = text(join(full, 'src/client/panel.module.css'))
+    expect(css).not.toMatch(/starter-star/u)
+    expect(css).not.toMatch(/\.star(?:Ask|Link)?\b/u)
+    const locales = text(join(full, 'src/client/locales.ts'))
+    expect(locales).not.toMatch(/starter-star|star\.(?:ask|cta)|★ Give a Star/u)
+  })
+
   // The sidebar guide page is the only surface that lists a plugin; a generated package
   // that lost the entry would only be reachable by typing a command nobody knows.
   it('keeps the sidebar guide entry that makes the plugin findable', () => {

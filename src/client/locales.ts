@@ -20,6 +20,10 @@ const zh: Dict = {
   'tab.title': '起步模板',
   'guide.title': '插件起步模板',
   'guide.description': '一个原生 DSH 插件：在右侧栏打开它的面板，看 Host 与浏览器两半怎么接起来，以及下一步改哪里。',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ 顺手留颗 Star，作者能高兴一整天',
+  'star.cta': '★ 给一颗 Star',
+  // starter-star:end
   'panel.heading': '插件起步模板',
   'panel.lead': '一个能跑的 DSH 原生插件骨架。下面先证明它通了，再告诉你怎么换成自己的。',
   'panel.status.connected': '已连通',
@@ -144,6 +148,10 @@ const en: Dict = {
   'tab.title': 'Starter',
   'guide.title': 'Plugin starter',
   'guide.description': 'A native DSH plugin: open its panel in the right sidebar to see how the Host and browser halves are wired, and what to change next.',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ Drop a Star if it helped — it makes the author\'s day',
+  'star.cta': '★ Give a Star',
+  // starter-star:end
   'panel.heading': 'Plugin starter',
   'panel.lead': 'A working native DSH plugin skeleton. The steps below prove it is wired, then show you how to make it yours.',
   'panel.status.connected': 'Connected',
@@ -268,6 +276,10 @@ const ja: Dict = {
   'tab.title': 'スターター',
   'guide.title': 'プラグインスターター',
   'guide.description': 'ネイティブ DSH プラグイン。右サイドバーのパネルで、Host とブラウザの繋がりと次に変える場所を確認できます。',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ お役に立ったら Star を。作者の励みになります',
+  'star.cta': '★ Star を付ける',
+  // starter-star:end
   'panel.heading': 'プラグインスターター',
   'panel.lead': 'そのまま動く DSH ネイティブプラグインの骨組みです。まず配線が生きていることを確かめ、そのうえで自分のプラグインに作り替えます。',
   'panel.status.connected': '接続済み',
@@ -392,6 +404,10 @@ const es: Dict = {
   'tab.title': 'Plantilla',
   'guide.title': 'Plantilla de plugin',
   'guide.description': 'Un plugin DSH nativo: abre su panel en la barra lateral para ver cómo se conectan las dos mitades y qué cambiar después.',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ Si te ha servido, deja una Star: alegra el día del autor',
+  'star.cta': '★ Dar una Star',
+  // starter-star:end
   'panel.heading': 'Plantilla de plugin',
   'panel.lead': 'Un esqueleto de plugin nativo de DSH que funciona. Los pasos siguientes demuestran que está conectado y luego te dicen cómo hacerlo tuyo.',
   'panel.status.connected': 'Conectado',
@@ -516,6 +532,10 @@ const fr: Dict = {
   'tab.title': 'Modèle',
   'guide.title': 'Modèle de plugin',
   'guide.description': 'Un plugin DSH natif : ouvrez son panneau dans la barre latérale pour voir comment les deux moitiés sont câblées et quoi modifier ensuite.',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ Une Star si ça vous aide — cela fait plaisir à l\'auteur',
+  'star.cta': '★ Donner une Star',
+  // starter-star:end
   'panel.heading': 'Modèle de plugin',
   'panel.lead': 'Un squelette de plugin DSH natif qui fonctionne. Les étapes ci-dessous prouvent qu’il est câblé, puis vous montrent comment l’adapter.',
   'panel.status.connected': 'Connecté',
@@ -640,6 +660,10 @@ const de: Dict = {
   'tab.title': 'Vorlage',
   'guide.title': 'Plugin-Vorlage',
   'guide.description': 'Ein natives DSH-Plugin: öffne sein Panel in der Seitenleiste, um zu sehen, wie die beiden Hälften verdrahtet sind und was als Nächstes zu ändern ist.',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ Eine Star, wenn es hilft — das freut den Autor',
+  'star.cta': '★ Star geben',
+  // starter-star:end
   'panel.heading': 'Plugin-Vorlage',
   'panel.lead': 'Ein lauffähiges Grundgerüst für ein natives DSH-Plugin. Die Schritte unten zeigen zuerst, dass die Verbindung steht, und dann, wie du daraus dein Plugin machst.',
   'panel.status.connected': 'Verbunden',
@@ -764,6 +788,10 @@ const ru: Dict = {
   'tab.title': 'Шаблон',
   'guide.title': 'Шаблон плагина',
   'guide.description': 'Нативный плагин DSH: откройте его панель в боковой панели, чтобы увидеть, как связаны две половины и что менять дальше.',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ Поставьте Star, если помогло — автор будет рад',
+  'star.cta': '★ Поставить Star',
+  // starter-star:end
   'panel.heading': 'Шаблон плагина',
   'panel.lead': 'Рабочий каркас нативного плагина DSH. Шаги ниже сначала доказывают, что всё связано, а затем показывают, как сделать его своим.',
   'panel.status.connected': 'Подключено',
@@ -888,6 +916,10 @@ const pt: Dict = {
   'tab.title': 'Modelo',
   'guide.title': 'Modelo de plugin',
   'guide.description': 'Um plugin DSH nativo: abra o painel na barra lateral para ver como as duas metades estão ligadas e o que mudar a seguir.',
+  // starter-star:start — the starter's own Star ask; a generated plugin has no repo.
+  'star.ask': '⭐ Deixe uma Star se ajudou — alegra o dia do autor',
+  'star.cta': '★ Dar uma Star',
+  // starter-star:end
   'panel.heading': 'Modelo de plugin',
   'panel.lead': 'Um esqueleto de plugin DSH nativo que funciona. Os passos abaixo provam que está ligado e depois mostram como torná-lo seu.',
   'panel.status.connected': 'Ligado',

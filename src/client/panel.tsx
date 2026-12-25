@@ -1109,6 +1109,20 @@ export function Panel({
                 )}
       </section>
       ) : null}
+
+      {/* starter-star:start — the starter's own Star ask; a generated plugin has no repository. */}
+      <div className={C('star')}>
+        <p className={C('starAsk')}>{t('star.ask')}</p>
+        <a
+          className={C('starLink')}
+          href="https://github.com/Jiyr0119/dsh-plugin-starter"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('star.cta')}
+        </a>
+      </div>
+      {/* starter-star:end */}
     </section>
   )
 }

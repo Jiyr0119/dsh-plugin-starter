@@ -840,6 +840,57 @@
   border-radius: var(--dsw-radius-xs, 4px);
 }
 
+/* starter-star:start — the starter's own Star ask; a generated plugin has no repository. */
+/* A quiet closing row: hairline like a step, with the one external link in the panel.
+   The blue stays on the border, not the text: label-primary on layer-1 is the AA pair. */
+.star {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.starAsk {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.starLink {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid var(--dsw-alias-state-business-primary);
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.starLink:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.starLink:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+/* starter-star:end */
+
 /*
  * The right sidebar can be dragged narrow. At 390px the horizontal rhythm is the
  * first thing to break: the panel keeps its own gutter, facts stack instead of

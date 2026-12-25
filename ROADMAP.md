@@ -1,6 +1,6 @@
 # Roadmap
 
-> 基线:**v0.11.1(待发布;npm `latest` 为 v0.8.5)** · 目标平台:**DSH 0.3.0-rc.5**
+> 基线:**v0.11.2(待发布;npm `latest` 为 v0.8.5)** · 目标平台:**DSH 0.3.0-rc.5**
 
 本文件只写**已经核对过平台能力**的条目:每条都注明依据与验收条件,不为了加功能而加功能。
 This roadmap lists work grounded in verified platform capabilities, with an acceptance check per item.
@@ -35,6 +35,7 @@ This roadmap lists work grounded in verified platform capabilities, with an acce
 | 0.10.0 | 模板库:第 05 步改为四张模板卡片(`full` 带界面起步 / `host-only` 纯后台起步 / `command` 斜杠命令 / `tool` Agent 工具),请求发 `template`、旧 `hostOnly` 仍兼容、未知模板稳定 `template-invalid`;生成器 CLI 加 `--template full\|host-only\|command\|tool`(`--host-only` 旧别名,显式 `--template` 优先,`--screenshots` 仅 full);`command`/`tool` 从 `scripts/templates/shared/` + 各自 overlay 组装成干净 Host-only 包(无 starter demo/Remote/安装流水线/docs/ROADMAP/CHANGELOG/生成器/模板源码/client,不复制 lockfile;保留 build/test/typecheck/smoke/check:build/compat/preflight/CI);派生名唯一且合法(scope 参与;`command` 用 `a-z0-9_-`、数字开头补 `cmd-`;`tool` 用 snake_case、数字开头补 `t_`、`run_code`→`plugin_run_code`);8 语言 +5 词条;测试 255→270(scaffold 10→16、host-scaffold 16→20、DOM 59→64);生成包自计数 full 254(237+17)、host-only 161(144+17);两个干净模板真跑 `--verify` 与 `pnpm preflight` 通过 |
 | 0.11.0 | 第五个模板「侧栏面板」:第 05 步扩为五张卡片(`full` / `host-only` / `command` / `tool` / `panel`),`--template panel` 由 `scripts/templates/shared/` + `panel-shared/` + `panel/` 三层组装成干净 Host + 浏览器包(Host `Config.greeting` + 一元 `greet({ name }) → { message, at }`,错误码 `<namespace>/bad-request`;右侧栏标签页 kind/行 id/导出 name = `plugin-<slug>` 防劫持(`guide` → `plugin-guide`),Remote 命名空间 = camelCase 且原型安全(`constructor` → `pconstructor`),client 以 `Object.hasOwn` 读挂载面;keyed 槽位 + 8 语言词典 + 输入/加载/回复/错误面板(`role="status"` 始终渲染)+ 手写 descriptor/strict codec/`callGreet` + 仅 token 的 CSS;7 个测试文件 42 例:Host 5/Remote 6/身份 7/语言 5/样式 4/客户端 8/DOM 7;纯生成 39 文件;双 bundle tsdown + CSS Modules 热更新 + 装饰器降级;双工程 vitest;双冒烟 + check:build + preflight + CI);占位符新增 `{{SLUG}}`/`{{NAMESPACE}}`/`{{TITLE_LITERAL}}`,标题里的 `*/`、引号与 `$&`/`$1` 安全;仓库自身钉线对齐 0.3.0-rc.4(CI 全局 CLI / pinned 腿 / `cordis ~4.2.1`);8 语言 +2 词条;测试 270→280(scaffold 16→22、host-scaffold 20→23、DOM 64→65);生成包自计数 full 258(238+20)、host-only 164(144+20),panel 42 例;panel 干净模板真跑 `--verify` 与 `pnpm preflight` 通过 |
 | 0.11.1 | 适配 DSH 0.3.0-rc.5:仓库与模板的 `@deepseek-ai/dsh-*` 平台依赖从 rc.4 对齐到 rc.5,`engines.dsh` 保持不变(仍接受 rc.5);按实际发布包核对 rc.4→rc.5 的 API/槽位/Remote 面,所用平台包除 `package.json` 外逐字节一致,无源码改动;CI 全局 CLI 与 `pinned` 腿、README/ROADMAP 当前钉线同步到 rc.5;依赖安装、build、typecheck、完整测试、smoke、check:build、preflight 与五模板 `--verify` 通过 |
+| 0.11.2 | 面板底部 Star 引导:第 05 步之后渲染 `star.ask` 提示 + `star.cta` 外链(`target="_blank"` / `rel="noreferrer"`,纯前端外链、不发请求);8 语言词典新增 `star.ask`/`star.cta`(沿用 explorer 文案);README 双语顶部加居中 Star CTA;生成器在 `full`/`host-only` 包中剥离 starter 的 Star 行/样式/词条/README CTA 与仅 starter 的 `test/dom/star.test.tsx`,生成的新插件不带 starter 引导;`scripts/templates/` 未改动;新增 `test/dom/star.test.tsx` 4 例与 scaffold 1 例;测试 280→285 |
 
 ## 2. 下一步 / Next
 
